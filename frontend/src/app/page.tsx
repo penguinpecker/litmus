@@ -22,6 +22,7 @@ import type {
 import { PortalBackdrop } from "@/components/PortalBackdrop";
 import { TopBar } from "@/components/TopBar";
 import { IntakeComposer } from "@/components/IntakeComposer";
+import { HeroShowcase } from "@/components/HeroShowcase";
 import { AgentSwarmStream } from "@/components/AgentSwarmStream";
 import { VerdictBanner } from "@/components/VerdictBanner";
 import { InlineRedlineView } from "@/components/InlineRedlineView";
@@ -55,6 +56,21 @@ export default function HomePage() {
   const [result, setResult] = useState<InvestigationResult | null>(null);
   const [resultTab, setResultTab] = useState<ResultTab>("claims");
   const [error, setError] = useState<string | null>(null);
+  const [heroWordIdx, setHeroWordIdx] = useState(0);
+
+  const HERO_TARGETS = [
+    { word: "AI fakes", color: "#D8B4FE" },
+    { word: "fake news", color: "#FDA4AF" },
+    { word: "mangled claims", color: "#FCD34D" },
+    { word: "fake citations", color: "#7DD3FC" },
+  ];
+
+  useEffect(() => {
+    const id = setInterval(() => {
+      setHeroWordIdx((i) => (i + 1) % 4);
+    }, 2600);
+    return () => clearInterval(id);
+  }, []);
 
   const refreshLedger = useCallback(async (verdict = "ALL", q = "") => {
     try {
@@ -196,17 +212,45 @@ export default function HomePage() {
                 animate={{ opacity: 1, transform: "translateY(0px)" }}
                 exit={{ opacity: 0 }}
                 transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }}
-                className={isEmptyHero ? "space-y-8 pt-14 sm:pt-24" : "space-y-5"}
+                className={isEmptyHero ? "space-y-7 pt-6 sm:pt-12" : "space-y-5"}
               >
                 {isEmptyHero && (
-                  <motion.h1
-                    initial={{ opacity: 0, transform: "translateY(10px)" }}
-                    animate={{ opacity: 1, transform: "translateY(0px)" }}
-                    transition={{ duration: 0.42, ease: [0.23, 1, 0.32, 1] }}
-                    className="mx-auto max-w-xl text-center text-3xl font-semibold tracking-[-0.03em] text-[#F5F5F7] sm:text-5xl"
-                  >
-                    Test any claim, link, or file.
-                  </motion.h1>
+                  <div className="mx-auto max-w-2xl space-y-3 text-center">
+                    <motion.h1
+                      initial={{ opacity: 0, transform: "translateY(10px)" }}
+                      animate={{ opacity: 1, transform: "translateY(0px)" }}
+                      transition={{ duration: 0.42, ease: [0.23, 1, 0.32, 1] }}
+                      className="text-3xl font-semibold tracking-[-0.03em] text-[#F5F5F7] sm:text-5xl leading-[1.12]"
+                    >
+                      Expose{" "}
+                      <span className="inline-block">
+                        <AnimatePresence mode="wait">
+                          <motion.span
+                            key={HERO_TARGETS[heroWordIdx].word}
+                            initial={{ opacity: 0, transform: "translateY(8px)" }}
+                            animate={{ opacity: 1, transform: "translateY(0px)" }}
+                            exit={{ opacity: 0, transform: "translateY(-8px)" }}
+                            transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }}
+                            className="inline-block"
+                            style={{ color: HERO_TARGETS[heroWordIdx].color }}
+                          >
+                            {HERO_TARGETS[heroWordIdx].word}
+                          </motion.span>
+                        </AnimatePresence>
+                      </span>
+                      <br />
+                      with forensic proof.
+                    </motion.h1>
+
+                    <motion.p
+                      initial={{ opacity: 0, transform: "translateY(8px)" }}
+                      animate={{ opacity: 1, transform: "translateY(0px)" }}
+                      transition={{ duration: 0.42, delay: 0.08, ease: [0.23, 1, 0.32, 1] }}
+                      className="mx-auto max-w-xl text-sm leading-relaxed text-[#9CA3AF]"
+                    >
+                      Drop any link, photo, audio clip, or claim — Litmus runs C2PA provenance, Llama 4 Vision, ELA heatmaps, live news &amp; DOI audits, and outputs signed counter-proof.
+                    </motion.p>
+                  </div>
                 )}
 
                 <IntakeComposer
@@ -216,6 +260,16 @@ export default function HomePage() {
                   onRunMedia={handleRunMedia}
                   onRunSampleImage={handleRunSampleImage}
                 />
+
+                <AnimatePresence>
+                  {isEmptyHero && (
+                    <HeroShowcase
+                      isRunning={isRunning}
+                      onTrySample={(sid) => handleRunText({ sample_id: sid })}
+                      onTryTamperImage={handleRunSampleImage}
+                    />
+                  )}
+                </AnimatePresence>
 
                 {error && (
                   <motion.div
