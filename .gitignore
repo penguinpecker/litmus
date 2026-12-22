@@ -1,0 +1,15 @@
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+backend/data/*.db
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+cloudflare/node_modules/
+cloudflare/public/
+cloudflare/.wrangler/
+.DS_Store
