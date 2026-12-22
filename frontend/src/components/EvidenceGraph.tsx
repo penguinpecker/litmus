@@ -37,7 +37,7 @@ export function EvidenceGraph({ nodes, edges }: EvidenceGraphProps) {
     }
 
     const maxRows = Math.max(groups[0].length, groups[1].length, groups[2].length, groups[3].length, 1);
-    const svgHeight = Math.max(340, maxRows * 78 + 70);
+    const svgHeight = Math.max(300, maxRows * 74 + 60);
     const placed: PositionedNode[] = [];
 
     Object.values(groups).forEach((list) => {
@@ -63,67 +63,22 @@ export function EvidenceGraph({ nodes, edges }: EvidenceGraphProps) {
   const selected = byId.get(selectedId) || positioned[0] || null;
 
   const edgeStroke = (rel: GraphEdge["relation"]) => {
-    if (rel === "supports") return "#059669";
-    if (rel === "contradicts") return "#DC2626";
+    if (rel === "supports") return "#10B981";
+    if (rel === "contradicts") return "#E11D48";
     if (rel === "mangled" || rel === "flags") return "#D97706";
-    if (rel === "audits") return "#1D4ED8";
-    return "#94A3B8";
+    if (rel === "audits") return "#111111";
+    return "#C4C1B8";
   };
 
   return (
-    <section className="rounded-2xl border border-[#E2E8F0] bg-white p-5">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h3 className="text-sm font-semibold text-[#0F172A]">
-            Claim-to-Evidence Provenance Graph
-          </h3>
-          <p className="text-xs text-[#64748B]">
-            Every extracted claim linked to retrieved registries, forensic signals, and the Adversarial Skeptic audit
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-3 text-[11px] text-[#475569]">
-          <span className="flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-full bg-[#059669]" /> Supports
-          </span>
-          <span className="flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-full bg-[#D97706]" /> Mangled / Flagged
-          </span>
-          <span className="flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-full bg-[#DC2626]" /> Contradicts
-          </span>
-          <span className="flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-full bg-[#1D4ED8]" /> Skeptic Audit
-          </span>
-        </div>
-      </div>
-
-      <div className="overflow-x-auto rounded-xl border border-[#E2E8F0] bg-[#FAFBFD]">
+    <section className="overflow-hidden rounded-2xl border border-[#E7E5E0] bg-white">
+      <div className="overflow-x-auto bg-[#FBFBF9] p-3">
         <svg
           viewBox={`0 0 980 ${height}`}
-          className="min-w-[780px] w-full"
+          className="min-w-[740px] w-full"
           role="img"
-          aria-label="Claim to evidence provenance graph"
+          aria-label="Evidence provenance graph"
         >
-          {/* Column guides */}
-          {[
-            { x: 95, label: "INPUT" },
-            { x: 320, label: "CLAIMS & FORENSICS" },
-            { x: 600, label: "PRIMARY SOURCES" },
-            { x: 855, label: "SKEPTIC VERDICT" },
-          ].map((col) => (
-            <text
-              key={col.label}
-              x={col.x}
-              y={22}
-              textAnchor="middle"
-              className="fill-[#64748B] font-mono text-[10px] font-semibold tracking-wider"
-            >
-              {col.label}
-            </text>
-          ))}
-
-          {/* Edges */}
           {edges.map((e, idx) => {
             const src = byId.get(e.source);
             const tgt = byId.get(e.target);
@@ -139,13 +94,12 @@ export function EvidenceGraph({ nodes, edges }: EvidenceGraphProps) {
                 d={`M ${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}`}
                 fill="none"
                 stroke={edgeStroke(e.relation)}
-                strokeWidth={e.relation === "contradicts" || e.relation === "supports" ? 2 : 1.5}
-                strokeOpacity={0.72}
+                strokeWidth={e.relation === "contradicts" || e.relation === "supports" ? 1.8 : 1.3}
+                strokeOpacity={0.75}
               />
             );
           })}
 
-          {/* Nodes */}
           {positioned.map((node) => {
             const vMeta =
               node.verdict && node.verdict in VERDICT_META
@@ -153,8 +107,8 @@ export function EvidenceGraph({ nodes, edges }: EvidenceGraphProps) {
                 : null;
             const isSelected = selected?.id === node.id;
             const fill = vMeta ? vMeta.fillHex : "#FFFFFF";
-            const stroke = isSelected ? "#0F172A" : vMeta ? vMeta.strokeHex : "#CBD5E1";
-            const textColor = vMeta ? vMeta.textHex : "#0F172A";
+            const stroke = isSelected ? "#111111" : vMeta ? vMeta.strokeHex : "#D4D1C9";
+            const textColor = vMeta ? vMeta.textHex : "#111111";
 
             const lines =
               node.label.length > 26
@@ -164,28 +118,28 @@ export function EvidenceGraph({ nodes, edges }: EvidenceGraphProps) {
             return (
               <g
                 key={node.id}
-                transform={`translate(${node.x - 86}, ${node.y - 24})`}
+                transform={`translate(${node.x - 86}, ${node.y - 23})`}
                 onClick={() => setSelectedId(node.id)}
                 className="cursor-pointer"
               >
                 <rect
                   width={172}
-                  height={48}
-                  rx={10}
+                  height={46}
+                  rx={8}
                   fill={fill}
                   stroke={stroke}
-                  strokeWidth={isSelected ? 2.2 : 1.3}
+                  strokeWidth={isSelected ? 2 : 1.2}
                 />
                 <text
                   x={10}
-                  y={lines.length === 1 ? 28 : 20}
+                  y={lines.length === 1 ? 27 : 19}
                   fill={textColor}
                   className="text-[11px] font-medium"
                 >
                   {lines[0]}
                 </text>
                 {lines[1] && (
-                  <text x={10} y={35} fill={textColor} className="text-[11px] font-medium">
+                  <text x={10} y={34} fill={textColor} className="text-[11px] font-medium">
                     {lines[1]}
                   </text>
                 )}
@@ -195,30 +149,23 @@ export function EvidenceGraph({ nodes, edges }: EvidenceGraphProps) {
         </svg>
       </div>
 
-      {/* Selected Node Inspector */}
       {selected && (
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3 text-xs">
-          <div>
-            <span className="font-mono font-semibold uppercase text-[#475569]">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E7E5E0] px-5 py-3 text-xs">
+          <div className="flex items-center gap-2">
+            <span className="font-mono text-[11px] uppercase text-[#8A877F]">
               {selected.node_type}
             </span>
-            <span className="mx-2 text-[#CBD5E1]">|</span>
-            <span className="font-medium text-[#0F172A]">{selected.label}</span>
-            {selected.verdict && (
-              <span className="ml-2 font-mono font-semibold text-[#334155]">
-                [{selected.verdict}]
-              </span>
-            )}
+            <span className="font-medium text-[#111111]">{selected.label}</span>
           </div>
           {typeof selected.meta?.url === "string" && (
             <a
               href={selected.meta.url}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1 font-medium text-[#1D4ED8] hover:underline"
+              className="inline-flex items-center gap-1 font-medium text-[#111111] underline decoration-[#D4D1C9] underline-offset-4 hover:decoration-[#111111]"
             >
-              <span>Open primary record</span>
-              <ArrowSquareOut size={14} weight="bold" />
+              <span>Open</span>
+              <ArrowSquareOut size={12} weight="bold" />
             </a>
           )}
         </div>

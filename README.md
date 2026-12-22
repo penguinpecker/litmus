@@ -1,16 +1,16 @@
 <p align="center">
-  <img src="./assets/counterproof-logo.png" alt="CounterProof Logo" width="112" height="112" style="border-radius: 22px;" />
+  <img src="./assets/litmus-logo.png" alt="Litmus Logo" width="112" height="112" style="border-radius: 22px;" />
 </p>
 
-<h1 align="center">CounterProof</h1>
+<h1 align="center">Litmus</h1>
 
 <p align="center">
   <strong>Multi-Agent Truth, Claim &amp; Media Forensics Workbench</strong><br/>
-  Stop viral fake news, mangled claims, fabricated citations, and AI-generated media—and fight back with verifiable, source-linked counter-proof.
+  Drop any viral claim, link, image, audio clip, or PDF—watch Litmus react with primary citations, tamper heatmaps, and shareable counter-proof.
 </p>
 
 <p align="center">
-  <a href="https://counterproof.penguinpecker1.workers.dev"><strong>Live App (Cloudflare Edge)</strong></a>
+  <a href="https://litmus.penguinpecker1.workers.dev"><strong>Live App (Cloudflare Edge)</strong></a>
   &nbsp;·&nbsp;
   <a href="#architecture">Architecture</a>
   &nbsp;·&nbsp;
@@ -46,9 +46,9 @@ Existing tools fail in three predictable ways:
 
 ## Live Demo
 
-- **Production Web App & Edge API:** [https://counterproof.penguinpecker1.workers.dev](https://counterproof.penguinpecker1.workers.dev)
-- **Live Edge Health Check:** [https://counterproof.penguinpecker1.workers.dev/api/health](https://counterproof.penguinpecker1.workers.dev/api/health)
-- **Public Cloudflare D1 Verification Ledger:** [https://counterproof.penguinpecker1.workers.dev/api/ledger](https://counterproof.penguinpecker1.workers.dev/api/ledger)
+- **Production Web App & Edge API:** [https://litmus.penguinpecker1.workers.dev](https://litmus.penguinpecker1.workers.dev)
+- **Live Edge Health Check:** [https://litmus.penguinpecker1.workers.dev/api/health](https://litmus.penguinpecker1.workers.dev/api/health)
+- **Public Cloudflare D1 Verification Ledger:** [https://litmus.penguinpecker1.workers.dev/api/ledger](https://litmus.penguinpecker1.workers.dev/api/ledger)
 
 Click any of the **4 built-in real-world test cases** or **"Test Live ELA Tamper Image"** right from the Workbench to watch the live multi-agent pipeline run end-to-end.
 

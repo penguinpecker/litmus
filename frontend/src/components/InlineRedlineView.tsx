@@ -1,13 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import {
-  ArrowSquareOut,
-  CheckCircle,
-  Hash,
-  Scales,
-  WarningOctagon,
-} from "@phosphor-icons/react";
+import { ArrowSquareOut, CheckCircle, WarningOctagon } from "@phosphor-icons/react";
 import type { ClaimAnalysis, TextForensics } from "@/lib/types";
 import { VERDICT_META } from "./verdictStyles";
 
@@ -25,7 +19,6 @@ export function InlineRedlineView({
   const [selectedId, setSelectedId] = useState<string>(claims[0]?.id || "");
   const activeClaim = claims.find((c) => c.id === selectedId) || claims[0] || null;
 
-  // Build non-overlapping segments of rawText with highlighted claim spans
   const sortedClaims = [...claims].sort((a, b) => a.start_char - b.start_char);
   const segments: Array<{ text: string; claim?: ClaimAnalysis }> = [];
   let cursor = 0;
@@ -44,310 +37,206 @@ export function InlineRedlineView({
   }
 
   return (
-    <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-      {/* Left: Inline Redline Text + Citation Audit */}
-      <div className="space-y-5 lg:col-span-6">
-        <div className="rounded-2xl border border-[#E2E8F0] bg-white p-5">
-          <div className="mb-3 flex items-center justify-between">
-            <h3 className="text-sm font-semibold text-[#0F172A]">
-              Inline Claim Redline
-            </h3>
-            <span className="text-xs text-[#64748B]">Click any highlighted span to inspect proof</span>
-          </div>
-
-          {rawText ? (
-            <div className="rounded-xl border border-[#E2E8F0] bg-[#FAFBFD] p-4 text-[15px] leading-relaxed text-[#1E293B]">
-              {segments.length > 0 ? (
-                segments.map((seg, i) =>
-                  seg.claim ? (
-                    <button
-                      key={`${seg.claim.id}-${i}`}
-                      type="button"
-                      onClick={() => setSelectedId(seg.claim!.id)}
-                      className={`inline rounded px-1 py-0.5 text-left transition ${
-                        VERDICT_META[seg.claim.verdict].highlightClass
-                      } ${
-                        activeClaim?.id === seg.claim.id
-                          ? "ring-2 ring-[#0F172A]/40 ring-offset-1"
-                          : ""
-                      }`}
-                    >
-                      {seg.text}
-                    </button>
-                  ) : (
-                    <span key={i}>{seg.text}</span>
-                  )
+    <div className="grid grid-cols-1 divide-y divide-[#E7E5E0] overflow-hidden rounded-2xl border border-[#E7E5E0] bg-white lg:grid-cols-12 lg:divide-x lg:divide-y-0">
+      {/* Left: Redlined Document + Inline Citation Badges */}
+      <div className="space-y-4 p-5 lg:col-span-6">
+        {rawText ? (
+          <div className="text-[15px] leading-[1.7] text-[#292825]">
+            {segments.length > 0 ? (
+              segments.map((seg, i) =>
+                seg.claim ? (
+                  <button
+                    key={`${seg.claim.id}-${i}`}
+                    type="button"
+                    onClick={() => setSelectedId(seg.claim!.id)}
+                    className={`inline rounded px-1 py-0.5 text-left transition-colors ${
+                      VERDICT_META[seg.claim.verdict].highlightClass
+                    } ${
+                      activeClaim?.id === seg.claim.id
+                        ? "ring-2 ring-[#111111]/35 ring-offset-1"
+                        : ""
+                    }`}
+                  >
+                    {seg.text}
+                  </button>
+                ) : (
+                  <span key={i}>{seg.text}</span>
                 )
-              ) : (
-                <p>{rawText}</p>
-              )}
-            </div>
-          ) : (
-            <p className="text-sm text-[#64748B]">No textual claims submitted for redlining.</p>
-          )}
+              )
+            ) : (
+              <p>{rawText}</p>
+            )}
+          </div>
+        ) : (
+          <p className="text-sm text-[#8A877F]">No text claims</p>
+        )}
 
-          {/* Quick Claim Selector Pills */}
-          {claims.length > 0 && (
-            <div className="mt-4 flex flex-wrap gap-2">
-              {claims.map((c, idx) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  onClick={() => setSelectedId(c.id)}
-                  className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
-                    activeClaim?.id === c.id
-                      ? "border-[#0F172A] bg-[#0F172A] text-white"
-                      : "border-[#E2E8F0] bg-white text-[#334155] hover:bg-[#F8FAFC]"
-                  }`}
-                >
-                  Claim {idx + 1}: {VERDICT_META[c.verdict].label}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
+        {claims.length > 1 && (
+          <div className="flex flex-wrap gap-1.5 pt-1">
+            {claims.map((c, idx) => (
+              <button
+                key={c.id}
+                type="button"
+                onClick={() => setSelectedId(c.id)}
+                className={`pressable rounded-md border px-2 py-0.5 text-[11px] font-medium ${
+                  activeClaim?.id === c.id
+                    ? "border-[#111111] bg-[#111111] text-white"
+                    : "border-[#E7E5E0] bg-[#FBFBF9] text-[#5C5A54] hover:text-[#111111]"
+                }`}
+              >
+                #{idx + 1} · {VERDICT_META[c.verdict].label}
+              </button>
+            ))}
+          </div>
+        )}
 
-        {/* Text Integrity & Citation Registry Audit */}
+        {/* Compact Inline Signals & Citation Audit */}
         {textForensics && (
-          <div className="rounded-2xl border border-[#E2E8F0] bg-white p-5">
-            <h3 className="mb-3 text-sm font-semibold text-[#0F172A]">
-              Text Integrity &amp; Inline Citation Registry Audit
-            </h3>
-
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-              <div className="rounded-xl border border-[#F1F5F9] bg-[#F8FAFC] p-3">
-                <div className="text-[11px] text-[#64748B]">RoBERTa AI Text</div>
-                <div className="mt-1 font-mono text-base font-semibold text-[#0F172A] tabular-nums">
-                  {textForensics.roberta_ai_score != null
-                    ? `${Math.round(textForensics.roberta_ai_score * 100)}%`
-                    : "n/a"}
-                </div>
-              </div>
-              <div className="rounded-xl border border-[#F1F5F9] bg-[#F8FAFC] p-3">
-                <div className="text-[11px] text-[#64748B]">Clickbait / Urgency</div>
-                <div className="mt-1 font-mono text-base font-semibold text-[#0F172A] tabular-nums">
-                  {Math.round(textForensics.clickbait_score * 100)}%
-                </div>
-              </div>
-              <div className="rounded-xl border border-[#F1F5F9] bg-[#F8FAFC] p-3">
-                <div className="text-[11px] text-[#64748B]">Burstiness CV</div>
-                <div className="mt-1 font-mono text-base font-semibold text-[#0F172A] tabular-nums">
-                  {textForensics.burstiness_score.toFixed(2)}
-                </div>
-              </div>
-              <div className="rounded-xl border border-[#F1F5F9] bg-[#F8FAFC] p-3">
-                <div className="text-[11px] text-[#64748B]">Hidden Unicode</div>
-                <div className="mt-1 font-mono text-base font-semibold text-[#0F172A] tabular-nums">
-                  {textForensics.invisible_unicode_count}
-                </div>
-              </div>
-              <div className="rounded-xl border border-[#F1F5F9] bg-[#F8FAFC] p-3">
-                <div className="text-[11px] text-[#64748B]">Homoglyphs</div>
-                <div className="mt-1 font-mono text-base font-semibold text-[#0F172A] tabular-nums">
-                  {textForensics.homoglyph_count}
-                </div>
-              </div>
+          <div className="space-y-3 border-t border-[#F1F0EC] pt-4">
+            <div className="flex flex-wrap gap-2 font-mono text-[11px] text-[#5C5A54] tabular-nums">
+              {textForensics.roberta_ai_score != null && (
+                <span className="rounded-md bg-[#F4F3EF] px-2 py-0.5">
+                  AI prose {Math.round(textForensics.roberta_ai_score * 100)}%
+                </span>
+              )}
+              <span className="rounded-md bg-[#F4F3EF] px-2 py-0.5">
+                Urgency {Math.round(textForensics.clickbait_score * 100)}%
+              </span>
+              {textForensics.invisible_unicode_count > 0 && (
+                <span className="rounded-md bg-[#FDEBEC] px-2 py-0.5 text-[#9F1239]">
+                  Hidden Unicode {textForensics.invisible_unicode_count}
+                </span>
+              )}
+              {textForensics.homoglyph_count > 0 && (
+                <span className="rounded-md bg-[#FDEBEC] px-2 py-0.5 text-[#9F1239]">
+                  Homoglyphs {textForensics.homoglyph_count}
+                </span>
+              )}
             </div>
 
             {textForensics.citation_audits.length > 0 && (
-              <div className="mt-4 space-y-2">
-                <div className="text-xs font-semibold text-[#0F172A]">
-                  Verified Inline References (Crossref / OpenAlex / arXiv)
-                </div>
+              <div className="space-y-1.5">
                 {textForensics.citation_audits.map((c) => (
                   <div
                     key={`${c.kind}-${c.raw}`}
-                    className={`rounded-xl border p-3 text-xs ${
+                    className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs ${
                       c.exists === false || c.is_retracted
-                        ? "border-[#FECACA] bg-[#FEF2F2] text-[#7F1D1D]"
-                        : "border-[#E2E8F0] bg-[#F8FAFC] text-[#1E293B]"
+                        ? "border-[#F8C4CC] bg-[#FDEBEC] text-[#9F1239]"
+                        : "border-[#E7E5E0] bg-[#FBFBF9] text-[#111111]"
                     }`}
                   >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-mono font-semibold">
-                        [{c.kind.toUpperCase()}] {c.raw}
-                      </span>
-                      <span className="font-semibold">
-                        {c.is_retracted
-                          ? "RETRACTED"
-                          : c.exists === false
-                            ? "FABRICATED / NOT FOUND"
-                            : c.exists === true
-                              ? "VERIFIED IN REGISTRY"
-                              : "LINK EXTRACTED"}
-                      </span>
-                    </div>
-                    {c.resolved_title && (
-                      <div className="mt-1 font-medium">{c.resolved_title}</div>
-                    )}
-                    <div className="mt-0.5 opacity-90">{c.note}</div>
+                    <span className="truncate font-mono text-[11px] font-medium">
+                      {c.raw}
+                    </span>
+                    <span className="shrink-0 font-mono text-[10px] font-semibold uppercase">
+                      {c.is_retracted
+                        ? "Retracted"
+                        : c.exists === false
+                          ? "Fabricated"
+                          : c.exists === true
+                            ? "Valid"
+                            : "Link"}
+                    </span>
                   </div>
                 ))}
               </div>
             )}
-
-            {(textForensics.clickbait_triggers.length > 0 || textForensics.ai_slop_signals.length > 0) && (
-              <div className="mt-4 space-y-1.5 text-xs text-[#334155]">
-                {textForensics.clickbait_triggers.map((t) => (
-                  <div key={t} className="flex items-start gap-2">
-                    <WarningOctagon size={14} weight="bold" className="mt-0.5 shrink-0 text-[#D97706]" />
-                    <span>{t}</span>
-                  </div>
-                ))}
-                {textForensics.ai_slop_signals.map((s) => (
-                  <div key={s} className="flex items-start gap-2">
-                    <Hash size={14} weight="bold" className="mt-0.5 shrink-0 text-[#6D28D9]" />
-                    <span>{s}</span>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            <p className="mt-3 text-[11px] text-[#64748B]">{textForensics.disclaimer}</p>
           </div>
         )}
       </div>
 
-      {/* Right: Selected Claim Evidence Inspector */}
-      <div className="lg:col-span-6">
+      {/* Right: Selected Claim Evidence Sheet */}
+      <div className="p-5 lg:col-span-6">
         {activeClaim ? (
-          <div className="rounded-2xl border border-[#E2E8F0] bg-white p-5">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] pb-3.5">
+          <div className="space-y-4">
+            <div className="flex items-center justify-between gap-2">
               <span
-                className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold uppercase ${
+                className={`inline-flex rounded-full border px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-[0.04em] ${
                   VERDICT_META[activeClaim.verdict].badgeClass
                 }`}
               >
                 {VERDICT_META[activeClaim.verdict].label}
               </span>
-              <span className="font-mono text-xs text-[#475569] tabular-nums">
-                Confidence {Math.round(activeClaim.confidence * 100)}%
+              <span className="font-mono text-xs text-[#8A877F] tabular-nums">
+                {Math.round(activeClaim.confidence * 100)}%
               </span>
             </div>
 
-            <blockquote className="mt-3.5 text-sm font-medium text-[#0F172A]">
-              “{activeClaim.claim_text}”
-            </blockquote>
-
-            <p className="mt-2.5 text-sm leading-relaxed text-[#334155]">
+            <p className="text-sm leading-relaxed text-[#111111]">
               {activeClaim.explanation}
             </p>
 
-            {/* Deterministic Numeric Guardrail */}
             {activeClaim.numeric_check.status !== "not_applicable" && (
               <div
-                className={`mt-4 rounded-xl border p-3 text-xs ${
+                className={`flex items-start gap-2 rounded-lg border px-3 py-2 text-xs ${
                   activeClaim.numeric_check.status === "mismatch"
-                    ? "border-[#FDE68A] bg-[#FFFBEB] text-[#78350F]"
+                    ? "border-[#F2D99B] bg-[#FBF3DB] text-[#8A5600]"
                     : activeClaim.numeric_check.status === "passed"
-                      ? "border-[#A7F3D0] bg-[#ECFDF5] text-[#065F46]"
-                      : "border-[#E2E8F0] bg-[#F8FAFC] text-[#334155]"
+                      ? "border-[#C5E4D1] bg-[#EDF6F0] text-[#1D5E3A]"
+                      : "border-[#E7E5E0] bg-[#FBFBF9] text-[#5C5A54]"
                 }`}
               >
-                <div className="flex items-center gap-1.5 font-semibold">
-                  {activeClaim.numeric_check.status === "passed" ? (
-                    <CheckCircle size={15} weight="bold" />
-                  ) : (
-                    <WarningOctagon size={15} weight="bold" />
-                  )}
-                  <span>Deterministic Numeric Guardrail: {activeClaim.numeric_check.status.toUpperCase()}</span>
-                </div>
-                <p className="mt-1">{activeClaim.numeric_check.detail}</p>
+                {activeClaim.numeric_check.status === "passed" ? (
+                  <CheckCircle size={14} weight="bold" className="mt-0.5 shrink-0" />
+                ) : (
+                  <WarningOctagon size={14} weight="bold" className="mt-0.5 shrink-0" />
+                )}
+                <span>{activeClaim.numeric_check.detail}</span>
               </div>
             )}
 
-            {/* Skeptic Challenge */}
-            <div className="mt-4 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 text-xs text-[#334155]">
-              <div className="mb-1 flex items-center gap-1.5 font-semibold text-[#0F172A]">
-                <Scales size={14} weight="bold" />
-                <span>Adversarial Skeptic Pass</span>
-              </div>
-              <p>{activeClaim.skeptic_challenge}</p>
-            </div>
+            <p className="text-xs leading-relaxed text-[#5C5A54]">
+              {activeClaim.skeptic_challenge}
+            </p>
 
-            {/* Retrieved Primary Sources */}
-            <div className="mt-5">
-              <h4 className="mb-2.5 text-xs font-semibold uppercase tracking-wide text-[#475569]">
-                Retrieved Primary Sources ({activeClaim.sources.length})
-              </h4>
-
-              {activeClaim.sources.length === 0 ? (
-                <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 text-xs text-[#475569]">
-                  No corroborating entries returned from OpenAlex, PubMed, or Wikipedia for this phrasing.
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  {activeClaim.sources.map((src) => (
-                    <div
-                      key={src.id}
-                      className={`rounded-xl border p-3.5 ${
-                        src.is_retracted
-                          ? "border-[#FECACA] bg-[#FEF2F2]"
-                          : "border-[#E2E8F0] bg-white"
-                      }`}
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="rounded bg-[#0F172A] px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase text-white">
-                            {src.source_type}
+            {/* Primary Sources */}
+            {activeClaim.sources.length > 0 && (
+              <div className="divide-y divide-[#F1F0EC] border-t border-[#F1F0EC] pt-2">
+                {activeClaim.sources.map((src) => (
+                  <div key={src.id} className="py-3 first:pt-2 last:pb-0">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="rounded bg-[#111111] px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase text-white">
+                          {src.source_type}
+                        </span>
+                        {src.published_year && (
+                          <span className="font-mono text-[11px] text-[#8A877F] tabular-nums">
+                            {src.published_year}
                           </span>
-                          {src.published_year && (
-                            <span className="font-mono text-[11px] text-[#64748B] tabular-nums">
-                              {src.published_year}
-                            </span>
-                          )}
-                          {src.cited_by_count != null && (
-                            <span className="font-mono text-[11px] text-[#64748B] tabular-nums">
-                              · {src.cited_by_count} citations
-                            </span>
-                          )}
-                          {src.is_retracted && (
-                            <span className="rounded bg-[#DC2626] px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">
-                              RETRACTED
-                            </span>
-                          )}
-                          {src.nli_entailment != null && src.nli_contradiction != null && (
-                            <span
-                              className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums ${
-                                src.nli_contradiction >= 0.5
-                                  ? "bg-[#FEF2F2] text-[#991B1B]"
-                                  : src.nli_entailment >= 0.5
-                                    ? "bg-[#ECFDF5] text-[#065F46]"
-                                    : "bg-[#F1F5F9] text-[#475569]"
-                              }`}
-                            >
-                              DeBERTa NLI · E:{Math.round(src.nli_entailment * 100)}% / C:{Math.round(src.nli_contradiction * 100)}%
-                            </span>
-                          )}
-                        </div>
-                        {src.url && (
-                          <a
-                            href={src.url}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-[#1D4ED8] hover:underline"
-                          >
-                            <span>Source</span>
-                            <ArrowSquareOut size={13} weight="bold" />
-                          </a>
+                        )}
+                        {src.is_retracted && (
+                          <span className="rounded bg-[#E11D48] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-white">
+                            RETRACTED
+                          </span>
+                        )}
+                        {src.nli_entailment != null && (
+                          <span className="font-mono text-[10px] text-[#5C5A54] tabular-nums">
+                            match {Math.round(src.nli_entailment * 100)}%
+                          </span>
                         )}
                       </div>
-
-                      <div className="mt-1.5 text-sm font-medium text-[#0F172A]">{src.title}</div>
-                      <p className="mt-1 text-xs leading-relaxed text-[#475569]">
-                        {src.verbatim_excerpt}
-                      </p>
+                      {src.url && (
+                        <a
+                          href={src.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-[#111111] underline decoration-[#D4D1C9] underline-offset-4 hover:decoration-[#111111]"
+                        >
+                          <span>Open</span>
+                          <ArrowSquareOut size={12} weight="bold" />
+                        </a>
+                      )}
                     </div>
-                  ))}
-                </div>
-              )}
-            </div>
+                    <div className="mt-1 text-xs font-medium text-[#111111]">{src.title}</div>
+                    <p className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-[#5C5A54]">
+                      {src.verbatim_excerpt}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
-        ) : (
-          <div className="rounded-2xl border border-[#E2E8F0] bg-white p-6 text-sm text-[#64748B]">
-            Run an investigation with text or a URL to inspect atomic claims and primary literature side by side.
-          </div>
-        )}
+        ) : null}
       </div>
     </div>
   );

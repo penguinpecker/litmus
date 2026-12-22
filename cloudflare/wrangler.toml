@@ -1,4 +1,4 @@
-name = "counterproof"
+name = "litmus"
 main = "src/index.ts"
 account_id = "e8b5ee210f1b2e81a54d5c3be15c1326"
 compatibility_date = "2026-01-15"

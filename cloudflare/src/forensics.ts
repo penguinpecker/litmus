@@ -787,7 +787,7 @@ export async function runEdgeInvestigation(params: {
   providerHeaders: ProviderHeaders;
   onEvent?: (ev: Record<string, unknown>) => Promise<void> | void;
 }) {
-  const id = `cp-${crypto.randomUUID().replace(/-/g, "").slice(0, 10)}`;
+  const id = `lt-${crypto.randomUUID().replace(/-/g, "").slice(0, 10)}`;
   const created_at = new Date().toISOString();
   const trace: AgentTraceStep[] = [];
   let workingText = (params.text || "").trim();
@@ -1205,21 +1205,21 @@ export async function runEdgeInvestigation(params: {
     : "- Media/source forensic inspection completed.";
 
   const counter_proof = {
-    whatsapp: `Heads up before sharing — I ran a forensic check on this:\nVerdict: *${overallVerdict}*\n\n${summary}\n\nPrimary sources:\n${linksBlock}\n\nAudit Receipt (SHA-256): \`${dossier_sha256.slice(0, 16)}…\` (CounterProof)`,
-    x_post: `Forensic check: [${overallVerdict}] ${summary.slice(0, 155)}\n${topLinks[0] ? `Source: ${topLinks[0]}\n` : ""}Receipt: #${dossier_sha256.slice(0, 10)}`.slice(0, 280),
-    reddit: `### Forensic Fact-Check: **${overallVerdict}**\n\n${summary}\n\n**Claim-by-Claim Breakdown:**\n${claimBullets}\n\n**Adversarial Skeptic Check:** ${skepticNote}\n\n**Primary Citations:**\n${topLinks.length ? topLinks.map((u) => `- ${u}`).join("\n") : "- None verified."}\n\n*Tamper-evident receipt SHA-256: \`${dossier_sha256}\`*`,
+    whatsapp: `Heads up before sharing — tested on Litmus:\nVerdict: *${overallVerdict}*\n\n${summary}\n\nSources:\n${linksBlock}\n\nReceipt: \`${dossier_sha256.slice(0, 16)}…\``,
+    x_post: `Litmus check [${overallVerdict}]: ${summary.slice(0, 160)}\n${topLinks[0] ? `${topLinks[0]}\n` : ""}#${dossier_sha256.slice(0, 10)}`.slice(0, 280),
+    reddit: `### Litmus Forensic Check: **${overallVerdict}**\n\n${summary}\n\n${claimBullets}\n\n**Skeptic Audit:** ${skepticNote}\n\n**Sources:**\n${topLinks.length ? topLinks.map((u) => `- ${u}`).join("\n") : "- None verified."}\n\n*Receipt SHA-256: \`${dossier_sha256}\`*`,
     markdown_dossier: [
-      `# CounterProof Forensic Dossier — ${id}`,
-      `- **Overall Verdict:** \`${overallVerdict}\``,
-      `- **Tamper-Evident SHA-256:** \`${dossier_sha256}\``,
+      `# Litmus Dossier — ${id}`,
+      `- **Verdict:** \`${overallVerdict}\``,
+      `- **SHA-256:** \`${dossier_sha256}\``,
       `- **Engine:** \`${providerUsed}\``,
       `- **Summary:** ${summary}`,
-      `- **Adversarial Skeptic:** ${skepticNote}`,
+      `- **Skeptic:** ${skepticNote}`,
       "",
-      "## Claim Breakdown",
+      "## Claims",
       claimBullets,
       "",
-      "## Primary Sources",
+      "## Sources",
       linksBlock,
     ].join("\n"),
   };

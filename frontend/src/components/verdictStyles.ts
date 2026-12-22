@@ -4,7 +4,7 @@ export const VERDICT_META: Record<
   Verdict,
   {
     label: string;
-    shortDesc: string;
+    barColor: string;
     badgeClass: string;
     highlightClass: string;
     strokeHex: string;
@@ -14,47 +14,47 @@ export const VERDICT_META: Record<
 > = {
   VERIFIED: {
     label: "Verified",
-    shortDesc: "Corroborated by authoritative primary sources",
-    badgeClass: "bg-[#ECFDF5] text-[#065F46] border-[#A7F3D0]",
-    highlightClass: "bg-[#D1FAE5]/70 hover:bg-[#A7F3D0] border-b-2 border-[#059669] text-[#064E3B]",
-    strokeHex: "#059669",
-    fillHex: "#ECFDF5",
-    textHex: "#065F46",
+    barColor: "#10B981",
+    badgeClass: "bg-[#EDF6F0] text-[#1D5E3A] border-[#C5E4D1]",
+    highlightClass: "bg-[#DCFCE7]/75 hover:bg-[#BBF7D0] border-b-2 border-[#10B981] text-[#14532D]",
+    strokeHex: "#10B981",
+    fillHex: "#EDF6F0",
+    textHex: "#1D5E3A",
   },
   MANGLED: {
     label: "Mangled",
-    shortDesc: "Real topic or study distorted, exaggerated, or stripped of caveats",
-    badgeClass: "bg-[#FFFBEB] text-[#92400E] border-[#FDE68A]",
+    barColor: "#D97706",
+    badgeClass: "bg-[#FBF3DB] text-[#8A5600] border-[#F2D99B]",
     highlightClass: "bg-[#FEF3C7]/85 hover:bg-[#FDE68A] border-b-2 border-[#D97706] text-[#78350F]",
     strokeHex: "#D97706",
-    fillHex: "#FFFBEB",
-    textHex: "#92400E",
+    fillHex: "#FBF3DB",
+    textHex: "#8A5600",
   },
   REFUTED: {
     label: "Refuted",
-    shortDesc: "Contradicted by primary literature, fact-checks, or fabricated citations",
-    badgeClass: "bg-[#FEF2F2] text-[#991B1B] border-[#FECACA]",
-    highlightClass: "bg-[#FEE2E2]/85 hover:bg-[#FECACA] border-b-2 border-[#DC2626] text-[#7F1D1D]",
-    strokeHex: "#DC2626",
-    fillHex: "#FEF2F2",
-    textHex: "#991B1B",
+    barColor: "#E11D48",
+    badgeClass: "bg-[#FDEBEC] text-[#9F1239] border-[#F8C4CC]",
+    highlightClass: "bg-[#FFE4E6]/85 hover:bg-[#FECDD3] border-b-2 border-[#E11D48] text-[#881337]",
+    strokeHex: "#E11D48",
+    fillHex: "#FDEBEC",
+    textHex: "#9F1239",
   },
   SYNTHETIC: {
-    label: "Synthetic / Manipulated",
-    shortDesc: "Forensic signals indicate AI generation, splicing, or metadata tampering",
-    badgeClass: "bg-[#F5F3FF] text-[#5B21B6] border-[#DDD6FE]",
+    label: "Synthetic",
+    barColor: "#7C3AED",
+    badgeClass: "bg-[#F3EEFE] text-[#5B21B6] border-[#DDD1FC]",
     highlightClass: "bg-[#EDE9FE]/85 hover:bg-[#DDD6FE] border-b-2 border-[#7C3AED] text-[#4C1D95]",
     strokeHex: "#7C3AED",
-    fillHex: "#F5F3FF",
+    fillHex: "#F3EEFE",
     textHex: "#5B21B6",
   },
   UNVERIFIED: {
     label: "Unverified",
-    shortDesc: "Insufficient primary evidence — refused to fabricate a verdict",
-    badgeClass: "bg-[#F1F5F9] text-[#334155] border-[#CBD5E1]",
-    highlightClass: "bg-[#E2E8F0]/75 hover:bg-[#CBD5E1] border-b-2 border-[#64748B] text-[#1E293B]",
-    strokeHex: "#64748B",
-    fillHex: "#F1F5F9",
-    textHex: "#334155",
+    barColor: "#78756E",
+    badgeClass: "bg-[#F3F2EE] text-[#474540] border-[#DDDAD2]",
+    highlightClass: "bg-[#E7E5E0]/75 hover:bg-[#D6D3CD] border-b-2 border-[#78756E] text-[#292524]",
+    strokeHex: "#78756E",
+    fillHex: "#F3F2EE",
+    textHex: "#474540",
   },
 };

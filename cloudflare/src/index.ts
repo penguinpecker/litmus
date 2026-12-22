@@ -88,7 +88,7 @@ export default {
       return jsonResp(
         {
           status: "ok",
-          service: "CounterProof Edge Forensics (Cloudflare Workers + D1 + Workers AI)",
+          service: "Litmus Forensics API (Cloudflare Workers + D1 + Workers AI)",
           runtime: "cloudflare-workers",
           d1_connected: Boolean(env.DB),
           workers_ai_connected: Boolean(env.AI),

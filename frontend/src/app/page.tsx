@@ -1,14 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import {
-  Article,
-  GitFork,
-  GlobeHemisphereWest,
-  Image as ImageIcon,
-  ShareNetwork,
-  WarningCircle,
-} from "@phosphor-icons/react";
+import { WarningCircle } from "@phosphor-icons/react";
 import {
   analyzeMediaUpload,
   analyzeSampleImage,
@@ -65,7 +58,7 @@ export default function HomePage() {
       setLedgerItems(data.items);
       setLedgerStats(data.stats);
     } catch {
-      // Backend might still be starting
+      // ignore initial startup race
     }
   }, []);
 
@@ -75,7 +68,6 @@ export default function HomePage() {
   }, [refreshLedger]);
 
   const chooseDefaultTab = (res: InvestigationResult): ResultTab => {
-    if (res.media_forensics && res.claims.length === 0) return "media";
     if (res.media_forensics) return "media";
     if (res.claims.length > 0) return "claims";
     if (res.domain_forensics) return "domain";
@@ -86,13 +78,13 @@ export default function HomePage() {
     setError(null);
     setIsRunning(true);
     setLiveSteps([]);
-    setActiveAgent({ agent: "Forensic Orchestrator", detail: "Dispatching parallel verification swarm…" });
+    setActiveAgent({ agent: "Running checks", detail: "" });
     setResult(null);
 
     try {
       const finalRes = await streamTextAnalysis(payload, providerSettings, (ev) => {
         if (ev.type === "agent_start" && ev.agent) {
-          setActiveAgent({ agent: ev.agent, detail: ev.detail || "Running…" });
+          setActiveAgent({ agent: ev.agent, detail: ev.detail || "" });
         } else if (ev.type === "agent_done" && ev.step) {
           setLiveSteps((prev) => [...prev, ev.step!]);
         }
@@ -102,7 +94,7 @@ export default function HomePage() {
       setLiveSteps(finalRes.agent_trace);
       refreshLedger();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to complete forensic investigation.");
+      setError(e instanceof Error ? e.message : "Verification failed.");
     } finally {
       setIsRunning(false);
       setActiveAgent(null);
@@ -113,10 +105,7 @@ export default function HomePage() {
     setError(null);
     setIsRunning(true);
     setLiveSteps([]);
-    setActiveAgent({
-      agent: "Media & Claim Forensics Swarm",
-      detail: `Inspecting ${file.name} (ELA heatmap / C2PA / EXIF / Spectral + Claims)…`,
-    });
+    setActiveAgent({ agent: `Inspecting ${file.name}`, detail: "" });
     setResult(null);
 
     try {
@@ -137,10 +126,7 @@ export default function HomePage() {
     setError(null);
     setIsRunning(true);
     setLiveSteps([]);
-    setActiveAgent({
-      agent: "Media Forensics Agent",
-      detail: "Generating spliced forensic sample image and computing live ELA heatmap + metadata scan…",
-    });
+    setActiveAgent({ agent: "Running media forensics", detail: "" });
     setResult(null);
 
     try {
@@ -170,8 +156,10 @@ export default function HomePage() {
     }
   };
 
+  const isEmptyHero = !result && !isRunning && liveSteps.length === 0;
+
   return (
-    <div className="min-h-[100dvh] bg-[#F7F8FA]">
+    <div className="min-h-[100dvh] bg-[#FBFBF9]">
       <TopBar
         activeView={activeView}
         onChangeView={(v) => {
@@ -183,20 +171,14 @@ export default function HomePage() {
         onOpenSettings={() => setSettingsOpen(true)}
       />
 
-      <main className="mx-auto max-w-[1400px] px-4 py-6 sm:px-6">
+      <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
         {activeView === "workbench" ? (
-          <div className="space-y-6">
-            {/* Compact Investigative Header */}
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-              <div>
-                <h1 className="text-2xl font-semibold tracking-tight text-[#0F172A] sm:text-3xl">
-                  Verify claims, expose fake news, and inspect synthetic media
-                </h1>
-                <p className="mt-1.5 max-w-[68ch] text-sm text-[#475569]">
-                  CounterProof combines deterministic media &amp; domain forensics, live scholarly registries, and an Adversarial Skeptic pass to generate shareable, cited counter-proof.
-                </p>
-              </div>
-            </div>
+          <div className={isEmptyHero ? "pt-12 sm:pt-20 space-y-8" : "space-y-5"}>
+            {isEmptyHero && (
+              <h1 className="mx-auto max-w-xl text-center text-3xl font-semibold tracking-[-0.03em] text-[#111111] sm:text-4xl">
+                Test any claim, link, or file.
+              </h1>
+            )}
 
             <IntakeComposer
               samples={samples}
@@ -209,113 +191,68 @@ export default function HomePage() {
             {error && (
               <div
                 role="alert"
-                className="flex items-start gap-2.5 rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-sm text-[#991B1B]"
+                className="mx-auto flex max-w-3xl items-center gap-2 rounded-xl border border-[#F8C4CC] bg-[#FDEBEC] px-4 py-3 text-xs font-medium text-[#9F1239]"
               >
-                <WarningCircle size={18} weight="bold" className="mt-0.5 shrink-0" />
-                <div>
-                  <span className="font-semibold">Investigation error: </span>
-                  {error}
-                </div>
+                <WarningCircle size={16} weight="bold" className="shrink-0" />
+                <span>{error}</span>
               </div>
             )}
 
-            <AgentSwarmStream activeAgent={activeAgent} steps={liveSteps} isRunning={isRunning} />
+            <div className="mx-auto max-w-4xl space-y-4">
+              <AgentSwarmStream activeAgent={activeAgent} steps={liveSteps} isRunning={isRunning} />
 
-            {result && (
-              <div className="space-y-5">
-                <VerdictBanner result={result} />
+              {result && (
+                <div className="space-y-4">
+                  <VerdictBanner result={result} />
 
-                {/* Inspector Tabs */}
-                <div className="flex flex-wrap items-center gap-1.5 border-b border-[#E2E8F0] pb-3">
-                  <button
-                    type="button"
-                    onClick={() => setResultTab("claims")}
-                    className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition ${
-                      resultTab === "claims"
-                        ? "bg-[#0F172A] text-white"
-                        : "bg-white text-[#334155] border border-[#E2E8F0] hover:bg-[#F8FAFC]"
-                    }`}
-                  >
-                    <Article size={16} weight="bold" />
-                    <span>Claims &amp; Inline Redline ({result.claims.length})</span>
-                  </button>
+                  {/* Clean 1-Word Segmented Tab Bar */}
+                  <div className="flex items-center gap-1 border-b border-[#E7E5E0] pb-2.5">
+                    {(
+                      [
+                        { id: "claims", label: "Claims", show: true },
+                        { id: "graph", label: "Graph", show: true },
+                        { id: "media", label: "Media", show: Boolean(result.media_forensics) },
+                        { id: "domain", label: "Source", show: Boolean(result.domain_forensics) },
+                        { id: "counterproof", label: "Share", show: true },
+                      ] as Array<{ id: ResultTab; label: string; show: boolean }>
+                    )
+                      .filter((t) => t.show)
+                      .map((t) => (
+                        <button
+                          key={t.id}
+                          type="button"
+                          onClick={() => setResultTab(t.id)}
+                          className={`pressable rounded-lg px-3 py-1.5 text-xs font-medium ${
+                            resultTab === t.id
+                              ? "bg-[#111111] text-white"
+                              : "text-[#5C5A54] hover:bg-[#F1F0EC] hover:text-[#111111]"
+                          }`}
+                        >
+                          {t.label}
+                        </button>
+                      ))}
+                  </div>
 
-                  <button
-                    type="button"
-                    onClick={() => setResultTab("graph")}
-                    className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition ${
-                      resultTab === "graph"
-                        ? "bg-[#0F172A] text-white"
-                        : "bg-white text-[#334155] border border-[#E2E8F0] hover:bg-[#F8FAFC]"
-                    }`}
-                  >
-                    <GitFork size={16} weight="bold" />
-                    <span>Evidence Graph ({result.graph_nodes.length})</span>
-                  </button>
-
-                  {result.media_forensics && (
-                    <button
-                      type="button"
-                      onClick={() => setResultTab("media")}
-                      className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition ${
-                        resultTab === "media"
-                          ? "bg-[#0F172A] text-white"
-                          : "bg-white text-[#334155] border border-[#E2E8F0] hover:bg-[#F8FAFC]"
-                      }`}
-                    >
-                      <ImageIcon size={16} weight="bold" />
-                      <span>Media &amp; ELA Forensics</span>
-                    </button>
+                  {resultTab === "claims" && (
+                    <InlineRedlineView
+                      rawText={result.raw_text}
+                      claims={result.claims}
+                      textForensics={result.text_forensics}
+                    />
                   )}
-
-                  {result.domain_forensics && (
-                    <button
-                      type="button"
-                      onClick={() => setResultTab("domain")}
-                      className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition ${
-                        resultTab === "domain"
-                          ? "bg-[#0F172A] text-white"
-                          : "bg-white text-[#334155] border border-[#E2E8F0] hover:bg-[#F8FAFC]"
-                      }`}
-                    >
-                      <GlobeHemisphereWest size={16} weight="bold" />
-                      <span>Domain &amp; News Source</span>
-                    </button>
+                  {resultTab === "graph" && (
+                    <EvidenceGraph nodes={result.graph_nodes} edges={result.graph_edges} />
                   )}
-
-                  <button
-                    type="button"
-                    onClick={() => setResultTab("counterproof")}
-                    className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition ${
-                      resultTab === "counterproof"
-                        ? "bg-[#1D4ED8] text-white"
-                        : "bg-white text-[#1D4ED8] border border-[#BFDBFE] hover:bg-[#EFF6FF]"
-                    }`}
-                  >
-                    <ShareNetwork size={16} weight="bold" />
-                    <span>Fight-Back Counter-Proof</span>
-                  </button>
+                  {resultTab === "media" && result.media_forensics && (
+                    <MediaForensicsPanel media={result.media_forensics} />
+                  )}
+                  {resultTab === "domain" && result.domain_forensics && (
+                    <DomainForensicsPanel domain={result.domain_forensics} />
+                  )}
+                  {resultTab === "counterproof" && <CounterProofPanel result={result} />}
                 </div>
-
-                {resultTab === "claims" && (
-                  <InlineRedlineView
-                    rawText={result.raw_text}
-                    claims={result.claims}
-                    textForensics={result.text_forensics}
-                  />
-                )}
-                {resultTab === "graph" && (
-                  <EvidenceGraph nodes={result.graph_nodes} edges={result.graph_edges} />
-                )}
-                {resultTab === "media" && result.media_forensics && (
-                  <MediaForensicsPanel media={result.media_forensics} />
-                )}
-                {resultTab === "domain" && result.domain_forensics && (
-                  <DomainForensicsPanel domain={result.domain_forensics} />
-                )}
-                {resultTab === "counterproof" && <CounterProofPanel result={result} />}
-              </div>
-            )}
+              )}
+            </div>
           </div>
         ) : (
           <PublicLedger

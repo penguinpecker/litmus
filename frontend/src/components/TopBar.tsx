@@ -1,10 +1,6 @@
 "use client";
 
-import {
-  Database,
-  MagnifyingGlass,
-  SlidersHorizontal,
-} from "@phosphor-icons/react";
+import { SlidersHorizontal } from "@phosphor-icons/react";
 import type { ProviderSettings } from "@/lib/types";
 
 interface TopBarProps {
@@ -19,78 +15,68 @@ export function TopBar({
   activeView,
   onChangeView,
   ledgerCount,
-  providerSettings,
   onOpenSettings,
 }: TopBarProps) {
-  const engineLabel =
-    providerSettings.provider === "deterministic"
-      ? "Deterministic + Open APIs"
-      : providerSettings.apiKey.trim()
-        ? `${providerSettings.provider.toUpperCase()} + Forensics`
-        : "Auto Forensic Mode";
-
   return (
-    <header className="sticky top-0 z-30 h-16 border-b border-[#E2E8F0] bg-white/95 backdrop-blur-sm">
-      <div className="mx-auto flex h-full max-w-[1400px] items-center justify-between px-4 sm:px-6">
-        <div className="flex items-center gap-6">
-          <button
-            type="button"
-            onClick={() => onChangeView("workbench")}
-            className="flex items-center gap-2.5 text-left focus-visible:rounded-md"
-          >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="/logo.png"
-              alt="CounterProof"
-              width={32}
-              height={32}
-              className="h-8 w-8 rounded-lg object-cover"
-            />
-            <span className="text-[16px] font-semibold tracking-tight text-[#0F172A]">
-              CounterProof
-            </span>
-          </button>
+    <header className="sticky top-0 z-30 h-14 border-b border-[#E7E5E0] bg-[#FBFBF9]/90 backdrop-blur-sm">
+      <div className="mx-auto flex h-full max-w-5xl items-center justify-between px-4 sm:px-6">
+        <button
+          type="button"
+          onClick={() => onChangeView("workbench")}
+          className="pressable flex items-center gap-2.5"
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/logo.png"
+            alt="Litmus"
+            width={28}
+            height={28}
+            className="h-7 w-7 rounded-[7px] object-cover"
+          />
+          <span className="text-[15px] font-semibold tracking-[-0.02em] text-[#111111]">
+            Litmus
+          </span>
+        </button>
 
-          <nav aria-label="Primary" className="flex items-center gap-1">
+        <div className="flex items-center gap-1">
+          <nav aria-label="Primary" className="flex items-center gap-0.5 rounded-lg bg-[#F1F0EC] p-0.5">
             <button
               type="button"
               onClick={() => onChangeView("workbench")}
-              className={`flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors whitespace-nowrap ${
+              className={`pressable rounded-[6px] px-3 py-1 text-xs font-medium ${
                 activeView === "workbench"
-                  ? "bg-[#F1F5F9] text-[#0F172A]"
-                  : "text-[#475569] hover:bg-[#F8FAFC] hover:text-[#0F172A]"
+                  ? "bg-white text-[#111111] shadow-[0_1px_2px_rgba(0,0,0,0.06)]"
+                  : "text-[#5C5A54] hover:text-[#111111]"
               }`}
             >
-              <MagnifyingGlass size={16} weight="bold" />
-              <span>Workbench</span>
+              Verify
             </button>
             <button
               type="button"
               onClick={() => onChangeView("ledger")}
-              className={`flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors whitespace-nowrap ${
+              className={`pressable flex items-center gap-1.5 rounded-[6px] px-3 py-1 text-xs font-medium ${
                 activeView === "ledger"
-                  ? "bg-[#F1F5F9] text-[#0F172A]"
-                  : "text-[#475569] hover:bg-[#F8FAFC] hover:text-[#0F172A]"
+                  ? "bg-white text-[#111111] shadow-[0_1px_2px_rgba(0,0,0,0.06)]"
+                  : "text-[#5C5A54] hover:text-[#111111]"
               }`}
             >
-              <Database size={16} weight="bold" />
-              <span>Public Ledger</span>
-              <span className="rounded-full bg-[#E2E8F0] px-2 py-0.5 font-mono text-xs text-[#334155] tabular-nums">
+              <span>Ledger</span>
+              <span className="font-mono text-[11px] text-[#8A877F] tabular-nums">
                 {ledgerCount}
               </span>
             </button>
           </nav>
-        </div>
 
-        <button
-          type="button"
-          onClick={onOpenSettings}
-          className="flex items-center gap-2 rounded-lg border border-[#CBD5E1] bg-white px-3 py-1.5 text-sm font-medium text-[#0F172A] transition hover:bg-[#F8FAFC] active:scale-[0.98] whitespace-nowrap"
-        >
-          <SlidersHorizontal size={16} weight="bold" className="text-[#1D4ED8]" />
-          <span className="hidden sm:inline">{engineLabel}</span>
-          <span className="sm:hidden">Engine</span>
-        </button>
+          <button
+            type="button"
+            onClick={onOpenSettings}
+            aria-label="Engine settings"
+            title="Engine settings"
+            className="pressable ml-1.5 flex h-8 w-8 items-center justify-center rounded-lg border border-[#E7E5E0] bg-white text-[#5C5A54] hover:border-[#D4D1C9] hover:text-[#111111]"
+          >
+            <SlidersHorizontal size={15} weight="bold" />
+          </button>
+        </div>
       </div>
     </header>
   );

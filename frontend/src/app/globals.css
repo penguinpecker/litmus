@@ -1,41 +1,19 @@
 @import "tailwindcss";
 
 :root {
-  --bg-canvas: #f7f8fa;
+  --bg-canvas: #fbfbf9;
   --bg-surface: #ffffff;
-  --bg-subtle: #f1f5f9;
-  --border-hairline: #e2e8f0;
-  --border-strong: #cbd5e1;
-  --ink-primary: #0f172a;
-  --ink-secondary: #475569;
-  --ink-muted: #64748b;
-  --accent-primary: #1d4ed8;
-  --accent-hover: #1e40af;
-
-  /* Forensic Verdict Tokens (semantic only) */
-  --v-verified-bg: #ecfdf5;
-  --v-verified-fg: #065f46;
-  --v-verified-border: #a7f3d0;
-
-  --v-mangled-bg: #fffbeb;
-  --v-mangled-fg: #92400e;
-  --v-mangled-border: #fde68a;
-
-  --v-refuted-bg: #fef2f2;
-  --v-refuted-fg: #991b1b;
-  --v-refuted-border: #fecaca;
-
-  --v-synthetic-bg: #f5f3ff;
-  --v-synthetic-fg: #5b21b6;
-  --v-synthetic-border: #ddd6fe;
-
-  --v-unverified-bg: #f1f5f9;
-  --v-unverified-fg: #334155;
-  --v-unverified-border: #cbd5e1;
+  --bg-subtle: #f4f3ef;
+  --border-hairline: #e7e5e0;
+  --border-strong: #d4d1c9;
+  --ink-primary: #111111;
+  --ink-secondary: #5c5a54;
+  --ink-muted: #8a877f;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 @theme inline {
-  --font-sans: var(--font-geist), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-sans: var(--font-geist), -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
@@ -44,23 +22,22 @@
 }
 
 html {
-  font-family: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
-  scroll-behavior: smooth;
+  font-family: var(--font-geist), -apple-system, BlinkMacSystemFont, sans-serif;
 }
 
 ::selection {
-  background-color: #dbeafe;
-  color: #0f172a;
+  background-color: #111111;
+  color: #fbfbf9;
 }
 
 input,
 textarea,
 select {
-  caret-color: var(--accent-primary);
+  caret-color: #111111;
 }
 
 :focus-visible {
-  outline: 2px solid var(--accent-primary);
+  outline: 2px solid #111111;
   outline-offset: 2px;
 }
 
@@ -68,20 +45,12 @@ select {
   font-variant-numeric: tabular-nums;
 }
 
-/* Subtle themed scrollbars */
-::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+.pressable {
+  transition: transform 160ms var(--ease-out), background-color 160ms ease, border-color 160ms ease, color 160ms ease;
 }
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
-  border-radius: 999px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+
+.pressable:active:not(:disabled) {
+  transform: scale(0.97);
 }
 
 @media (prefers-reduced-motion: reduce) {

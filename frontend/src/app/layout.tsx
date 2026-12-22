@@ -15,9 +15,8 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "CounterProof — Multi-Agent Truth & Media Forensics",
-  description:
-    "Verify fake news, distorted claims, fabricated citations, and AI-generated media with deterministic forensics, primary scholarly registries, and shareable counter-proof dossiers.",
+  title: "Litmus",
+  description: "Verify claims, news, citations, and media.",
 };
 
 export default function RootLayout({
@@ -27,7 +26,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className={`${geist.variable} ${jetbrainsMono.variable}`}>
-      <body className="min-h-[100dvh] bg-[#F7F8FA] text-[#0F172A] antialiased">
+      <body className="min-h-[100dvh] bg-[#FBFBF9] text-[#111111] antialiased">
         {children}
       </body>
     </html>
