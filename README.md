@@ -31,7 +31,7 @@
 
 ---
 
-## Why CounterProof?
+## Why Litmus?
 
 Modern disinformation is rarely just one thing. A single viral post routinely combines **an AI-generated or spliced screenshot**, **a newly registered or satire domain**, **a real scientific study twisted out of context**, and **AI-slop prose with fabricated or retracted DOIs**.
 
@@ -40,7 +40,7 @@ Existing tools fail in three predictable ways:
 2. **Naive AI detectors output opaque percentages (`87% AI`) with zero forensic proof.**
 3. **Passive checkers stop at "False"—giving ordinary people no way to fight back in group chats or threads.**
 
-**CounterProof** fuses **deterministic forensics**, **live authoritative registries**, **open-source ML models**, and an **Adversarial Skeptic Agent** into one unified defense workbench—outputting an interactive Claim-to-Evidence Graph, inline redlined text, tamper heatmaps, a **SHA-256 tamper-evident dossier**, and **1-click shareable counter-proof replies** for WhatsApp, X, and Reddit.
+**Litmus** fuses **deterministic forensics**, **live authoritative registries & breaking news**, **open-source multimodal AI (Llama 4 Scout Vision + Llama 3.3 70B + BGE)**, and an **Adversarial Skeptic Agent** into one unified defense portal—outputting a **240° Forensic Score Gauge**, **6-Axis Forensic Radar**, **32-Band Spectral Residual Analyzer**, **Weighted Forensic Skills Matrix**, interactive **Blueprint Provenance Graph**, inline redlined text, tamper heatmaps, a **SHA-256 tamper-evident dossier**, and **1-click shareable counter-proof** for WhatsApp, X, and Reddit.
 
 ---
 

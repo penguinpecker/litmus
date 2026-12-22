@@ -27,12 +27,13 @@ import { VerdictBanner } from "@/components/VerdictBanner";
 import { InlineRedlineView } from "@/components/InlineRedlineView";
 import { EvidenceGraph } from "@/components/EvidenceGraph";
 import { MediaForensicsPanel } from "@/components/MediaForensicsPanel";
+import { ForensicTelemetryPanel } from "@/components/ForensicTelemetryPanel";
 import { DomainForensicsPanel } from "@/components/DomainForensicsPanel";
 import { CounterProofPanel } from "@/components/CounterProofPanel";
 import { PublicLedger } from "@/components/PublicLedger";
 import { ProviderDrawer } from "@/components/ProviderDrawer";
 
-type ResultTab = "claims" | "graph" | "media" | "domain" | "counterproof";
+type ResultTab = "claims" | "forensics" | "graph" | "media" | "domain" | "counterproof";
 
 export default function HomePage() {
   const [activeView, setActiveView] = useState<"workbench" | "ledger">("workbench");
@@ -241,6 +242,7 @@ export default function HomePage() {
                           [
                             { id: "media", label: "Media", show: Boolean(result.media_forensics) },
                             { id: "claims", label: "Claims", show: result.claims.length > 0 },
+                            { id: "forensics", label: "Scores", show: Boolean(result.forensic_scorecard) },
                             { id: "graph", label: "Graph", show: true },
                             { id: "domain", label: "Source", show: Boolean(result.domain_forensics) },
                             { id: "counterproof", label: "Share", show: true },
@@ -280,17 +282,45 @@ export default function HomePage() {
                           transition={{ duration: 0.19, ease: [0.23, 1, 0.32, 1] }}
                         >
                           {resultTab === "claims" && (
-                            <InlineRedlineView
-                              rawText={result.raw_text}
-                              claims={result.claims}
-                              textForensics={result.text_forensics}
+                            <div className="space-y-4">
+                              <InlineRedlineView
+                                rawText={result.raw_text}
+                                claims={result.claims}
+                                textForensics={result.text_forensics}
+                              />
+                              {result.forensic_scorecard && (
+                                <ForensicTelemetryPanel
+                                  scorecard={result.forensic_scorecard}
+                                  verdict={result.overall_verdict}
+                                  isMediaPrimary={false}
+                                />
+                              )}
+                            </div>
+                          )}
+                          {resultTab === "forensics" && result.forensic_scorecard && (
+                            <ForensicTelemetryPanel
+                              scorecard={result.forensic_scorecard}
+                              verdict={result.overall_verdict}
+                              isMediaPrimary={
+                                (result.input_type === "image" || result.input_type === "audio") &&
+                                result.claims.length === 0
+                              }
                             />
                           )}
                           {resultTab === "graph" && (
                             <EvidenceGraph nodes={result.graph_nodes} edges={result.graph_edges} />
                           )}
                           {resultTab === "media" && result.media_forensics && (
-                            <MediaForensicsPanel media={result.media_forensics} />
+                            <div className="space-y-4">
+                              <MediaForensicsPanel media={result.media_forensics} />
+                              {result.forensic_scorecard && (
+                                <ForensicTelemetryPanel
+                                  scorecard={result.forensic_scorecard}
+                                  verdict={result.overall_verdict}
+                                  isMediaPrimary={result.claims.length === 0}
+                                />
+                              )}
+                            </div>
                           )}
                           {resultTab === "domain" && result.domain_forensics && (
                             <DomainForensicsPanel domain={result.domain_forensics} />

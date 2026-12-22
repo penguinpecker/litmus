@@ -99,6 +99,29 @@ export interface DomainForensics {
   flags: string[];
 }
 
+export interface ForensicSkillScore {
+  id: string;
+  name: string;
+  domain: "media" | "provenance" | "claims" | "stylometry" | "consensus";
+  score: number;
+  risk_score: number;
+  weight: number;
+  status: "pass" | "warn" | "fail" | "info";
+  metric: string;
+  finding: string;
+}
+
+export interface ForensicScorecard {
+  authenticity_index: number;
+  synthetic_risk_index: number;
+  decision_threshold: number;
+  radar_axes: Array<{ label: string; score: number; risk: number; benchmark: number }>;
+  signal_spectrum: number[];
+  spectrum_label: string;
+  skills: ForensicSkillScore[];
+  conclusion_formula: string;
+}
+
 export interface MediaForensics {
   media_type: "image" | "audio";
   filename: string;
@@ -114,8 +137,12 @@ export interface MediaForensics {
   ela_heatmap_data_url?: string | null;
   original_preview_data_url?: string | null;
   fft_high_freq_ratio?: number | null;
+  noise_uniformity?: number | null;
+  entropy_bins?: number[] | null;
   vit_ai_score?: number | null;
   vit_model?: string | null;
+  vision_verdict?: "AI_GENERATED" | "MANIPULATED" | "AUTHENTIC" | null;
+  vision_summary?: string | null;
   spectrogram_data_url?: string | null;
   synthetic_likelihood: "low" | "moderate" | "elevated" | "confirmed_metadata";
   forensic_signals: string[];
@@ -161,6 +188,7 @@ export interface InvestigationResult {
   domain_forensics?: DomainForensics | null;
   media_forensics?: MediaForensics | null;
   agent_trace: AgentTraceStep[];
+  forensic_scorecard?: ForensicScorecard | null;
   graph_nodes: GraphNode[];
   graph_edges: GraphEdge[];
   counter_proof: CounterProofCards;
