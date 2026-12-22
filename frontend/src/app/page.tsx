@@ -71,8 +71,8 @@ export default function HomePage() {
   }, [refreshLedger]);
 
   const chooseDefaultTab = (res: InvestigationResult): ResultTab => {
-    if (res.media_forensics) return "media";
     if (res.claims.length > 0) return "claims";
+    if (res.media_forensics) return "media";
     if (res.domain_forensics) return "domain";
     return "counterproof";
   };

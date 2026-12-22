@@ -19,7 +19,7 @@ export interface AgentTraceStep {
 export interface EvidenceSource {
   id: string;
   title: string;
-  source_type: "openalex" | "crossref" | "pubmed" | "arxiv" | "wikipedia" | "factcheck" | "domain" | "forensic";
+  source_type: "news" | "openalex" | "crossref" | "pubmed" | "arxiv" | "wikipedia" | "factcheck" | "domain" | "forensic";
   url?: string | null;
   doi?: string | null;
   published_year?: number | null;

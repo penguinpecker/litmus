@@ -280,21 +280,62 @@ async def _search_google_factcheck(client: httpx.AsyncClient, query: str) -> lis
     return out
 
 
+async def _search_google_news_rss(client: httpx.AsyncClient, query: str) -> list[EvidenceSource]:
+    out: list[EvidenceSource] = []
+    try:
+        r = await client.get(
+            "https://news.google.com/rss/search",
+            params={"q": query, "hl": "en-US", "gl": "US", "ceid": "US:en"},
+            headers={"User-Agent": "Mozilla/5.0 (compatible; LitmusForensics/1.0)"},
+        )
+        if r.status_code != 200:
+            return []
+        import html as html_lib
+        for idx, block in enumerate(re.findall(r"<item>([\s\S]*?)</item>", r.text, re.I)[:4]):
+            title_m = re.search(r"<title>([\s\S]*?)</title>", block, re.I)
+            link_m = re.search(r"<link>([\s\S]*?)</link>", block, re.I)
+            date_m = re.search(r"<pubDate>([\s\S]*?)</pubDate>", block, re.I)
+            src_m = re.search(r"<source[^>]*>([\s\S]*?)</source>", block, re.I)
+            title = html_lib.unescape(re.sub(r"<!\[CDATA\[|\]\]>", "", title_m.group(1)).strip()) if title_m else ""
+            src_name = html_lib.unescape(re.sub(r"<!\[CDATA\[|\]\]>", "", src_m.group(1)).strip()) if src_m else "News"
+            pub_date = date_m.group(1).strip() if date_m else ""
+            ym = re.search(r"(19|20)\d{2}", pub_date)
+            if not title:
+                continue
+            out.append(
+                EvidenceSource(
+                    id=f"news-{idx}-{abs(hash(title)) % 99999}",
+                    title=title[:180],
+                    source_type="news",
+                    url=link_m.group(1).strip() if link_m else None,
+                    published_year=int(ym.group(0)) if ym else None,
+                    verbatim_excerpt=f"[{src_name} · {pub_date[:16]}] {title}",
+                    stance="contextual",
+                    relevance_score=0.84,
+                )
+            )
+    except Exception:
+        pass
+    return out
+
+
 async def ground_claim_parallel(claim_text: str) -> list[EvidenceSource]:
-    """Query OpenAlex, PubMed, Wikipedia, and ClaimReview Fact Check API in parallel."""
+    """Query Google News RSS, OpenAlex, PubMed, Wikipedia, and ClaimReview Fact Check API in parallel."""
     query = _extract_query_terms(claim_text)
+    news_query = _extract_query_terms(re.sub(r"^(?:BREAKING|URGENT|JUST IN|UPDATE)\s*[:\-–—]\s*", "", claim_text, flags=re.I), 5)
     async with httpx.AsyncClient(
         timeout=7.5,
-        headers={"User-Agent": "CounterProof-Forensics/1.0 (mailto:research@counterproof.local)"},
+        headers={"User-Agent": "Litmus-Forensics/1.0 (mailto:research@litmus.local)"},
     ) as client:
-        oa_res, wiki_res, pm_res, fc_res = await asyncio.gather(
+        news_res, oa_res, wiki_res, pm_res, fc_res = await asyncio.gather(
+            _search_google_news_rss(client, news_query),
             _search_openalex(client, query),
             _search_wikipedia(client, query),
             _search_pubmed(client, query),
             _search_google_factcheck(client, query),
         )
 
-    combined = fc_res + oa_res + pm_res + wiki_res
+    combined = fc_res + news_res + oa_res + pm_res + wiki_res
     # Deduplicate by title/url
     seen: set[str] = set()
     unique: list[EvidenceSource] = []

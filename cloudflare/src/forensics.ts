@@ -21,7 +21,7 @@ export interface AgentTraceStep {
 export interface EvidenceSource {
   id: string;
   title: string;
-  source_type: "openalex" | "crossref" | "pubmed" | "arxiv" | "wikipedia" | "factcheck" | "domain" | "forensic";
+  source_type: "news" | "openalex" | "crossref" | "pubmed" | "arxiv" | "wikipedia" | "factcheck" | "domain" | "forensic";
   url?: string | null;
   doi?: string | null;
   published_year?: number | null;
@@ -122,6 +122,37 @@ const AI_SLOP_PHRASES = [
 ];
 
 const NUMBER_RE = /(?:\$|€|£)?\b\d+(?:[.,]\d+)?(?:\s?(?:%|(?:percent|million|billion|thousand|times|x)\b))?/gi;
+
+const NEWS_STOPWORDS = new Set([
+  ...STOPWORDS,
+  "breaking","urgent","alert","update","watch","report","nearly","almost","around","roughly",
+  "happening","happened","even","past","last","next","since","level","levels","worst","best",
+  "temporary","billion","million","thousand","trillion","hit","hits","hitting","per","via",
+  "two","three","four","five","six","seven","eight","nine","ten","week","weeks","day","days",
+  "month","months","year","years","today","yesterday","tomorrow","now","still","already","here","there",
+  "march","april","may","june","july","august","september","october","november","december","january","february",
+]);
+
+function extractNewsQuery(claim: string, topicAnchor = "", maxTerms = 5): string {
+  const cleaned = `${topicAnchor ? `${topicAnchor} ` : ""}${claim}`
+    .replace(/^(?:BREAKING|URGENT|JUST IN|UPDATE|WATCH|ALERT|REPORT)\s*[:\-–—]\s*/i, "")
+    .replace(/['’]s\b/g, "");
+  const rawTokens = cleaned.match(/[A-Za-z][A-Za-z0-9-]{2,}/g) || [];
+  const proper: string[] = [];
+  const regular: string[] = [];
+  const seen = new Set<string>();
+  for (let i = 0; i < rawTokens.length; i++) {
+    const tok = rawTokens[i];
+    const low = tok.toLowerCase();
+    if (NEWS_STOPWORDS.has(low) || seen.has(low)) continue;
+    seen.add(low);
+    const isProper = /^[A-Z]{2,}$/.test(tok) || /^[A-Z][a-z]+$/.test(tok);
+    if (isProper) proper.push(tok);
+    else regular.push(tok);
+  }
+  const picked = [...proper.slice(0, 3), ...regular].slice(0, maxTerms);
+  return picked.length ? picked.join(" ") : extractQueryTerms(claim, maxTerms);
+}
 
 function extractQueryTerms(claim: string, maxTerms = 7): string {
   const tokens = claim.match(/[A-Za-z0-9][A-Za-z0-9-]{2,}/g) || [];
@@ -326,6 +357,260 @@ function rootDomain(host: string): string {
   return parts.length >= 2 ? parts.slice(-2).join(".") : clean;
 }
 
+const SCRAPER_WALL_RE = /(javascript is not available|enable javascript|javascript is disabled|verify you are a human|just a moment\.\.\.|checking your browser|access denied|attention required|please turn javascript on|you need to enable javascript|captcha|cloudflare ray id)/i;
+
+function isScraperWall(text: string): boolean {
+  const clean = text.trim();
+  if (!clean) return true;
+  if (SCRAPER_WALL_RE.test(clean) && clean.length < 1200) return true;
+  const wallMatches = clean.match(/javascript|enable cookies|supported browser|help center|terms of service|privacy policy/gi) || [];
+  if (wallMatches.length >= 4 && clean.length < 800) return true;
+  return false;
+}
+
+function decodeXmlEntities(s: string): string {
+  return s
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&apos;/g, "'");
+}
+
+async function extractSocialOrWebContent(url: string, domain: string): Promise<{
+  title: string | null;
+  author: string | null;
+  pubDate: string | null;
+  text: string;
+  attachedImageUrl: string | null;
+  method: string;
+  warning: string | null;
+}> {
+  const ua = { "User-Agent": "Litmus-Forensics/1.0 (+https://litmus.penguinpecker1.workers.dev)" };
+
+  // 1. X / Twitter status URLs via FxTwitter -> VxTwitter -> official oEmbed
+  const xMatch = url.match(/^https?:\/\/(?:www\.|mobile\.)?(?:x|twitter)\.com\/([^/?#]+)\/status\/(\d+)/i);
+  if (xMatch) {
+    const [, handle, tweetId] = xMatch;
+    try {
+      const fx = await fetch(`https://api.fxtwitter.com/${handle}/status/${tweetId}`, { headers: ua });
+      if (fx.ok) {
+        const data = (await fx.json()) as {
+          tweet?: {
+            text?: string;
+            created_at?: string;
+            author?: { name?: string; screen_name?: string };
+            quote?: { text?: string; author?: { screen_name?: string } };
+            media?: { photos?: Array<{ url?: string }> };
+          };
+        };
+        const tw = data.tweet;
+        if (tw?.text) {
+          const authorStr = tw.author?.screen_name
+            ? `${tw.author.name || ""} (@${tw.author.screen_name})`.trim()
+            : `@${handle}`;
+          const quotePart = tw.quote?.text
+            ? `\n\nQuoted (@${tw.quote.author?.screen_name || "user"}): ${tw.quote.text}`
+            : "";
+          const photoUrl = tw.media?.photos?.[0]?.url || null;
+          return {
+            title: `Post by ${authorStr} on X`,
+            author: authorStr,
+            pubDate: tw.created_at || null,
+            text: `${tw.text}${quotePart}`.trim(),
+            attachedImageUrl: photoUrl,
+            method: "FxTwitter API",
+            warning: null,
+          };
+        }
+      }
+    } catch {
+      // fall through
+    }
+    try {
+      const vx = await fetch(`https://api.vxtwitter.com/${handle}/status/${tweetId}`, { headers: ua });
+      if (vx.ok) {
+        const tw = (await vx.json()) as { text?: string; user_name?: string; user_screen_name?: string; date?: string; mediaURLs?: string[] };
+        if (tw?.text) {
+          const authorStr = tw.user_screen_name ? `${tw.user_name || ""} (@${tw.user_screen_name})`.trim() : `@${handle}`;
+          return {
+            title: `Post by ${authorStr} on X`,
+            author: authorStr,
+            pubDate: tw.date || null,
+            text: tw.text.trim(),
+            attachedImageUrl: tw.mediaURLs?.find((u) => /\.(png|jpe?g|webp)/i.test(u)) || null,
+            method: "VxTwitter API",
+            warning: null,
+          };
+        }
+      }
+    } catch {
+      // fall through
+    }
+    try {
+      const oe = await fetch(`https://publish.twitter.com/oembed?url=${encodeURIComponent(url.split("?")[0])}`, { headers: ua });
+      if (oe.ok) {
+        const data = (await oe.json()) as { html?: string; author_name?: string };
+        const pMatch = (data.html || "").match(/<p[^>]*>([\s\S]*?)<\/p>/i);
+        const stripped = pMatch ? decodeXmlEntities(pMatch[1].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()) : "";
+        if (stripped && !isScraperWall(stripped)) {
+          return {
+            title: `Post by ${data.author_name || handle} on X`,
+            author: data.author_name || `@${handle}`,
+            pubDate: null,
+            text: stripped,
+            attachedImageUrl: null,
+            method: "X oEmbed API",
+            warning: null,
+          };
+        }
+      }
+    } catch {
+      // fall through
+    }
+    return {
+      title: `X post (${tweetId})`,
+      author: `@${handle}`,
+      pubDate: null,
+      text: "",
+      attachedImageUrl: null,
+      method: "X blocked",
+      warning: "Could not retrieve post text from X (private, deleted, or rate-limited). Paste the post text or attach a screenshot.",
+    };
+  }
+
+  // 2. Reddit post JSON
+  if (domain === "reddit.com" && /\/comments\//i.test(url)) {
+    try {
+      const jsonUrl = `${url.split("?")[0].replace(/\/$/, "")}.json`;
+      const r = await fetch(jsonUrl, { headers: ua });
+      if (r.ok) {
+        const arr = (await r.json()) as Array<{ data?: { children?: Array<{ data?: { title?: string; selftext?: string; author?: string } }> } }>;
+        const post = arr?.[0]?.data?.children?.[0]?.data;
+        if (post?.title) {
+          const combined = [post.title, post.selftext].filter(Boolean).join("\n\n").slice(0, 3500);
+          return {
+            title: post.title,
+            author: post.author ? `u/${post.author}` : null,
+            pubDate: null,
+            text: combined,
+            attachedImageUrl: null,
+            method: "Reddit JSON API",
+            warning: null,
+          };
+        }
+      }
+    } catch {
+      // fall through
+    }
+  }
+
+  // 3. YouTube oEmbed
+  if (domain === "youtube.com" || domain === "youtu.be") {
+    try {
+      const r = await fetch(`https://www.youtube.com/oembed?url=${encodeURIComponent(url)}&format=json`, { headers: ua });
+      if (r.ok) {
+        const d = (await r.json()) as { title?: string; author_name?: string; thumbnail_url?: string };
+        if (d.title) {
+          return {
+            title: d.title,
+            author: d.author_name || null,
+            pubDate: null,
+            text: `YouTube video by ${d.author_name || "creator"}: ${d.title}`,
+            attachedImageUrl: d.thumbnail_url || null,
+            method: "YouTube oEmbed",
+            warning: null,
+          };
+        }
+      }
+    } catch {
+      // fall through
+    }
+  }
+
+  // 4. Direct HTML fetch (with strict JS-wall / bot-gate rejection)
+  let scrapedTitle: string | null = null;
+  let author: string | null = null;
+  let pubDate: string | null = null;
+  let articleText = "";
+
+  try {
+    const pageRes = await fetch(url, { headers: ua, redirect: "follow" });
+    if (pageRes.ok && (pageRes.headers.get("content-type") || "").toLowerCase().includes("text/html")) {
+      const html = (await pageRes.text()).slice(0, 250_000);
+      const titleM = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+      if (titleM) scrapedTitle = decodeXmlEntities(titleM[1].replace(/\s+/g, " ").trim()).slice(0, 200);
+      const authM = html.match(/<meta[^>]+(?:name|property)=["'](?:author|article:author)["'][^>]+content=["']([^"']+)["']/i);
+      if (authM) author = decodeXmlEntities(authM[1].trim()).slice(0, 120);
+      const dateM = html.match(/<meta[^>]+(?:name|property)=["'](?:article:published_time|pubdate|date)["'][^>]+content=["']([^"']+)["']/i);
+      if (dateM) pubDate = dateM[1].trim().slice(0, 32);
+
+      const stripped = html.replace(/<(script|style|noscript|nav|footer|aside)[\s\S]*?<\/\1>/gi, " ");
+      const paras = [...stripped.matchAll(/<p[^>]*>([\s\S]*?)<\/p>/gi)]
+        .map((m) => decodeXmlEntities(m[1].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()))
+        .filter((p) => p.length > 40 && !isScraperWall(p));
+      articleText = paras.slice(0, 12).join("\n").slice(0, 3500);
+    }
+  } catch {
+    // try Jina Reader fallback
+  }
+
+  if (articleText && !isScraperWall(articleText) && articleText.length >= 120) {
+    return {
+      title: scrapedTitle,
+      author,
+      pubDate,
+      text: articleText,
+      attachedImageUrl: null,
+      method: "HTML Scraper",
+      warning: null,
+    };
+  }
+
+  // 5. Headless JS-rendered fallback via Jina Reader (for SPAs / modern news sites)
+  try {
+    const jina = await fetch(`https://r.jina.ai/${url}`, {
+      headers: { Accept: "text/plain", "X-No-Cache": "true" },
+    });
+    if (jina.ok) {
+      const md = (await jina.text()).slice(0, 4000);
+      const titleLine = md.match(/^Title:\s*(.+)$/m)?.[1]?.trim() || scrapedTitle;
+      const bodyOnly = md
+        .replace(/^Title:.*\n?/m, "")
+        .replace(/^URL Source:.*\n?/m, "")
+        .replace(/^Published Time:.*\n?/m, "")
+        .replace(/^Markdown Content:\s*\n?/m, "")
+        .replace(/!\[[^\]]*\]\([^)]+\)/g, "")
+        .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+        .trim();
+      if (bodyOnly.length > 60 && !isScraperWall(bodyOnly)) {
+        return {
+          title: titleLine || null,
+          author,
+          pubDate,
+          text: bodyOnly.slice(0, 3500),
+          attachedImageUrl: null,
+          method: "Jina JS Reader",
+          warning: null,
+        };
+      }
+    }
+  } catch {
+    // ignore
+  }
+
+  return {
+    title: scrapedTitle && !isScraperWall(scrapedTitle) ? scrapedTitle : null,
+    author,
+    pubDate,
+    text: "",
+    attachedImageUrl: null,
+    method: "Blocked / JS-Wall",
+    warning: "Target page blocked automated reading (login wall, bot gate, or JS-only shell). Paste the text directly or attach a screenshot.",
+  };
+}
+
 async function inspectUrlAndScrape(url: string) {
   let parsed: URL;
   try {
@@ -339,6 +624,8 @@ async function inspectUrlAndScrape(url: string) {
         flags: ["Malformed URL provided."],
       },
       articleText: "",
+      attachedImageUrl: null as string | null,
+      extractionWarning: "Malformed URL provided." as string | null,
     };
   }
   const host = parsed.hostname.toLowerCase();
@@ -351,13 +638,15 @@ async function inspectUrlAndScrape(url: string) {
         flags: ["Blocked private/internal host for SSRF protection."],
       },
       articleText: "",
+      attachedImageUrl: null as string | null,
+      extractionWarning: "Blocked private/internal host for SSRF protection." as string | null,
     };
   }
 
   const domain = rootDomain(host);
   const flags: string[] = [];
 
-  const [rdapRes, wbRes, spfRes, dmarcRes, pageRes] = await Promise.all([
+  const [rdapRes, wbRes, spfRes, dmarcRes, extracted] = await Promise.all([
     fetch(`https://rdap.org/domain/${encodeURIComponent(domain)}`).then((r) => (r.ok ? r.json() : null)).catch(() => null),
     fetch(`https://archive.org/wayback/available?url=${encodeURIComponent(url)}`).then((r) => (r.ok ? r.json() : null)).catch(() => null),
     fetch(`https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(domain)}&type=TXT`, {
@@ -366,7 +655,7 @@ async function inspectUrlAndScrape(url: string) {
     fetch(`https://cloudflare-dns.com/dns-query?name=_dmarc.${encodeURIComponent(domain)}&type=TXT`, {
       headers: { Accept: "application/dns-json" },
     }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
-    fetch(url, { headers: { "User-Agent": "CounterProof-Edge/1.0" }, redirect: "follow" }).catch(() => null),
+    extractSocialOrWebContent(url, domain),
   ]);
 
   let registrar: string | null = null;
@@ -402,28 +691,10 @@ async function inspectUrlAndScrape(url: string) {
   const wbTs = snap?.timestamp || "";
   const wbDate = wbTs.length >= 8 ? `${wbTs.slice(0, 4)}-${wbTs.slice(4, 6)}-${wbTs.slice(6, 8)}` : null;
 
-  let scrapedTitle: string | null = null;
-  let author: string | null = null;
-  let pubDate: string | null = null;
-  let articleText = "";
-
-  if (pageRes && pageRes.ok && (pageRes.headers.get("content-type") || "").toLowerCase().includes("text/html")) {
-    const html = (await pageRes.text()).slice(0, 250_000);
-    const titleM = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
-    if (titleM) scrapedTitle = titleM[1].replace(/\s+/g, " ").trim().slice(0, 200);
-    const authM = html.match(/<meta[^>]+(?:name|property)=["'](?:author|article:author)["'][^>]+content=["']([^"']+)["']/i);
-    if (authM) author = authM[1].trim().slice(0, 120);
-    const dateM = html.match(/<meta[^>]+(?:name|property)=["'](?:article:published_time|pubdate|date)["'][^>]+content=["']([^"']+)["']/i);
-    if (dateM) pubDate = dateM[1].trim().slice(0, 32);
-
-    const stripped = html
-      .replace(/<(script|style|noscript|nav|footer|aside)[\s\S]*?<\/\1>/gi, " ");
-    const paras = [...stripped.matchAll(/<p[^>]*>([\s\S]*?)<\/p>/gi)]
-      .map((m) => m[1].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim())
-      .filter((p) => p.length > 40);
-    articleText = paras.slice(0, 12).join("\n").slice(0, 3500);
+  if (extracted.warning) {
+    flags.push(extracted.warning);
   } else {
-    flags.push("Could not scrape live webpage HTML; domain RDAP, DNS & archive forensics still ran.");
+    flags.push(`Extracted via ${extracted.method}.`);
   }
 
   let riskPts = 0;
@@ -432,6 +703,8 @@ async function inspectUrlAndScrape(url: string) {
     riskPts += 3;
   } else if (KNOWN_HIGH_TRUST.has(domain)) {
     flags.push(`${domain} is an established news/reference/academic domain (individual claims are still independently verified).`);
+  } else if (domain === "x.com" || domain === "twitter.com" || domain === "reddit.com") {
+    flags.push(`Social platform (${domain}) — user-generated post; claims require independent primary-source verification.`);
   }
   if (ageDays !== null) {
     if (ageDays < 90) {
@@ -442,11 +715,11 @@ async function inspectUrlAndScrape(url: string) {
       riskPts += 1;
     }
   }
-  if (!hasDmarc && !KNOWN_HIGH_TRUST.has(domain)) {
+  if (!hasDmarc && !KNOWN_HIGH_TRUST.has(domain) && domain !== "x.com" && domain !== "twitter.com") {
     flags.push("Domain lacks DMARC email authentication policy (elevated spoofing risk).");
     riskPts += 1;
   }
-  if (!wbArchived) {
+  if (!wbArchived && domain !== "x.com" && domain !== "twitter.com") {
     flags.push("No Wayback Machine historical snapshot found for this URL.");
     riskPts += 1;
   }
@@ -456,9 +729,9 @@ async function inspectUrlAndScrape(url: string) {
     domainForensics: {
       url,
       domain,
-      scraped_title: scrapedTitle,
-      author,
-      published_date: pubDate,
+      scraped_title: extracted.title,
+      author: extracted.author,
+      published_date: extracted.pubDate,
       registrar,
       created_date: createdDate,
       age_days: ageDays,
@@ -470,7 +743,9 @@ async function inspectUrlAndScrape(url: string) {
       risk_level,
       flags,
     },
-    articleText,
+    articleText: extracted.text,
+    attachedImageUrl: extracted.attachedImageUrl,
+    extractionWarning: extracted.warning,
   };
 }
 
@@ -484,12 +759,131 @@ function reconstructAbstract(invIdx?: Record<string, number[]> | null): string {
   return map.slice(0, 68).map((x) => x[1]).join(" ");
 }
 
-async function groundClaimParallel(claim: string): Promise<EvidenceSource[]> {
-  const q = extractQueryTerms(claim);
-  const headers = { "User-Agent": "CounterProof-Edge/1.0 (mailto:research@counterproof.local)" };
+async function searchBingNewsRss(query: string): Promise<EvidenceSource[]> {
+  const runFetch = async (qStr: string): Promise<EvidenceSource[]> => {
+    try {
+      const rssUrl = `https://www.bing.com/news/search?q=${encodeURIComponent(qStr)}&format=rss`;
+      const r = await fetch(rssUrl, {
+        headers: {
+          "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+          Accept: "application/rss+xml, application/xml, text/xml",
+        },
+        signal: AbortSignal.timeout(6000),
+      });
+      if (!r.ok) return [];
+      const xml = await r.text();
+      const items = [...xml.matchAll(/<item>([\s\S]*?)<\/item>/gi)].slice(0, 4);
+      const out: EvidenceSource[] = [];
+      items.forEach((m, idx) => {
+        const block = m[1];
+        const titleRaw = block.match(/<title>([\s\S]*?)<\/title>/i)?.[1] || "";
+        const linkRaw = decodeXmlEntities((block.match(/<link>([\s\S]*?)<\/link>/i)?.[1] || "").trim());
+        const descRaw = block.match(/<description>([\s\S]*?)<\/description>/i)?.[1] || "";
+        const pubDate = block.match(/<pubDate>([\s\S]*?)<\/pubDate>/i)?.[1] || "";
+        const sourceName = block.match(/<News:Source[^>]*>([\s\S]*?)<\/News:Source>/i)?.[1] || "News";
+        const title = decodeXmlEntities(titleRaw.replace(/<!\[CDATA\[|\]\]>/g, "").trim());
+        const desc = decodeXmlEntities(descRaw.replace(/<!\[CDATA\[|\]\]>/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim());
+        const srcClean = decodeXmlEntities(sourceName.replace(/<!\[CDATA\[|\]\]>/g, "").trim());
+        const ym = pubDate.match(/(19|20)\d{2}/);
+        let cleanUrl = linkRaw || null;
+        if (cleanUrl) {
+          try {
+            const u = new URL(cleanUrl);
+            const unwrapped = u.searchParams.get("url");
+            if (unwrapped && /^https?:\/\//i.test(unwrapped)) cleanUrl = unwrapped;
+          } catch {
+            // keep original
+          }
+        }
+        if (!title) return;
+        out.push({
+          id: `bnews-${idx}-${Math.abs(title.length * 83 + idx)}`,
+          title: `${title} — ${srcClean}`.slice(0, 180),
+          source_type: "news",
+          url: cleanUrl,
+          published_year: ym ? Number(ym[0]) : null,
+          is_retracted: false,
+          verbatim_excerpt: `[${srcClean} · ${pubDate.slice(0, 16)}] ${desc || title}`.slice(0, 420),
+          stance: "contextual",
+          relevance_score: 0.86,
+        });
+      });
+      return out;
+    } catch {
+      return [];
+    }
+  };
 
-  const [oaRes, wikiRes, pmRes] = await Promise.all([
-    fetch(`https://api.openalex.org/works?search=${encodeURIComponent(q)}&per-page=3&sort=relevance_score:desc`, { headers })
+  const first = await runFetch(query);
+  if (first.length > 0) return first;
+  const shorter = query.split(/\s+/).slice(0, 3).join(" ");
+  if (shorter && shorter !== query) {
+    return runFetch(shorter);
+  }
+  return [];
+}
+
+async function searchGoogleNewsRss(query: string): Promise<EvidenceSource[]> {
+  const runFetch = async (qStr: string): Promise<EvidenceSource[]> => {
+    try {
+      const rssUrl = `https://news.google.com/rss/search?q=${encodeURIComponent(qStr)}&hl=en-US&gl=US&ceid=US:en`;
+      const r = await fetch(rssUrl, {
+        headers: {
+          "User-Agent": "Mozilla/5.0 (compatible; LitmusForensics/1.0)",
+          Accept: "application/rss+xml, application/xml, text/xml",
+        },
+      });
+      if (!r.ok) return [];
+      const xml = await r.text();
+      const items = [...xml.matchAll(/<item>([\s\S]*?)<\/item>/gi)].slice(0, 4);
+      const out: EvidenceSource[] = [];
+      items.forEach((m, idx) => {
+        const block = m[1];
+        const titleRaw = block.match(/<title>([\s\S]*?)<\/title>/i)?.[1] || "";
+        const linkRaw = block.match(/<link>([\s\S]*?)<\/link>/i)?.[1] || "";
+        const pubDate = block.match(/<pubDate>([\s\S]*?)<\/pubDate>/i)?.[1] || "";
+        const sourceName = block.match(/<source[^>]*>([\s\S]*?)<\/source>/i)?.[1] || "News";
+        const title = decodeXmlEntities(titleRaw.replace(/<!\[CDATA\[|\]\]>/g, "").trim());
+        const srcClean = decodeXmlEntities(sourceName.replace(/<!\[CDATA\[|\]\]>/g, "").trim());
+        const ym = pubDate.match(/(19|20)\d{2}/);
+        if (!title) return;
+        out.push({
+          id: `news-${idx}-${Math.abs(title.length * 73 + idx)}`,
+          title: title.slice(0, 180),
+          source_type: "news",
+          url: linkRaw.trim() || null,
+          published_year: ym ? Number(ym[0]) : null,
+          is_retracted: false,
+          verbatim_excerpt: `[${srcClean} · ${pubDate.slice(0, 16)}] ${title}`,
+          stance: "contextual",
+          relevance_score: 0.84,
+        });
+      });
+      return out;
+    } catch {
+      return [];
+    }
+  };
+
+  const first = await runFetch(query);
+  if (first.length > 0) return first;
+  const shorter = query.split(/\s+/).slice(0, 3).join(" ");
+  if (shorter && shorter !== query) {
+    return runFetch(shorter);
+  }
+  return [];
+}
+
+async function groundClaimParallel(claim: string, topicAnchor = ""): Promise<EvidenceSource[]> {
+  const needsAnchor = topicAnchor && /^(this|it|they|that|these|those|such|he|she|here|there)\b/i.test(claim.trim());
+  const q = extractQueryTerms(needsAnchor ? `${topicAnchor} ${claim}` : claim, 8);
+  const newsQ = extractNewsQuery(claim, needsAnchor ? topicAnchor : "", 5);
+  const headers = { "User-Agent": "Litmus-Forensics/1.0 (mailto:research@litmus.local)" };
+
+  const [bingNewsRes, googleNewsRes, oaRes, wikiRes, pmRes] = await Promise.all([
+    searchBingNewsRss(newsQ),
+    searchGoogleNewsRss(newsQ),
+    fetch(`https://api.openalex.org/works?search=${encodeURIComponent(q)}&per-page=2&sort=relevance_score:desc`, { headers })
       .then((r) => (r.ok ? r.json() : null))
       .catch(() => null),
     fetch(`https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(q)}&srlimit=2&format=json`, { headers })
@@ -500,7 +894,7 @@ async function groundClaimParallel(claim: string): Promise<EvidenceSource[]> {
       .catch(() => null),
   ]);
 
-  const out: EvidenceSource[] = [];
+  const out: EvidenceSource[] = [...bingNewsRes, ...googleNewsRes];
 
   const works = ((oaRes as { results?: Array<Record<string, unknown>> } | null)?.results || []).slice(0, 3);
   works.forEach((w, idx) => {
@@ -639,16 +1033,27 @@ function verifyNumbers(claim: string, sources: EvidenceSource[]) {
     if (new RegExp(`\\b${core.replace(".", "\\.")}\\b`).test(corpus)) matched.push(v);
     else mismatched.push(v);
   }
-  if (mismatched.length && matched.length) {
-    return {
-      status: "mismatch" as const,
-      claimed_values: claimed,
-      matched_values: matched,
-      mismatched_values: mismatched,
-      detail: `Partial numeric match: confirmed ${matched.join(", ")}, but claimed figure(s) ${mismatched.join(", ")} do NOT appear in retrieved primary sources.`,
-    };
-  }
   if (mismatched.length) {
+    const hasNews = sources.some((s) => s.source_type === "news");
+    const hasCurrencyOrScale = mismatched.every((v) => /[$€£₹]|million|billion|thousand|trillion/i.test(v));
+    if (hasNews && (matched.length > 0 || hasCurrencyOrScale)) {
+      return {
+        status: "unverified" as const,
+        claimed_values: claimed,
+        matched_values: matched,
+        mismatched_values: mismatched,
+        detail: `News headlines corroborate the core event, though exact figure(s) ${mismatched.join(", ")} are not verbatim in RSS headline text (may be quoted in local currency or article body).`,
+      };
+    }
+    if (matched.length) {
+      return {
+        status: "mismatch" as const,
+        claimed_values: claimed,
+        matched_values: matched,
+        mismatched_values: mismatched,
+        detail: `Partial numeric match: confirmed ${matched.join(", ")}, but claimed figure(s) ${mismatched.join(", ")} do NOT appear in retrieved primary sources.`,
+      };
+    }
     return {
       status: "mismatch" as const,
       claimed_values: claimed,
@@ -793,6 +1198,8 @@ export async function runEdgeInvestigation(params: {
   let workingText = (params.text || "").trim();
   let domainForensics: Awaited<ReturnType<typeof inspectUrlAndScrape>>["domainForensics"] | null = null;
   let mediaForensics: Awaited<ReturnType<typeof analyzeImageEdge>> | null = null;
+  let attachedMediaFromSocial = false;
+  let extractionWarning: string | null = null;
   let textForensics: ReturnType<typeof analyzeTextForensics> | null = null;
   let providerUsed = params.ai ? "cloudflare-ai:llama-3.3-70b + bge-base" : "deterministic+open-apis";
 
@@ -806,19 +1213,40 @@ export async function runEdgeInvestigation(params: {
     pTasks.push(
       (async () => {
         const t0 = Date.now();
-        await emit({ type: "agent_start", agent: "Domain Forensics Agent", detail: `Running RDAP, DoH SPF/DMARC, Wayback & HTML scrape on ${params.url}` });
-        const { domainForensics: df, articleText } = await inspectUrlAndScrape(params.url!);
+        await emit({ type: "agent_start", agent: "Source & Post Extractor", detail: `Fetching post/article, RDAP, DoH SPF/DMARC & Wayback on ${params.url}` });
+        const { domainForensics: df, articleText, attachedImageUrl, extractionWarning: warn } = await inspectUrlAndScrape(params.url!);
         domainForensics = df;
+        extractionWarning = warn;
         if (articleText && !workingText) {
-          workingText = `${df.scraped_title || ""}\n\n${articleText}`.trim();
+          workingText = articleText.trim();
+        }
+        // If a social post (e.g., X/Twitter) includes an attached image and no manual file was uploaded, run live Image Forensics on it too!
+        if (attachedImageUrl && !params.imageBytes && !mediaForensics) {
+          try {
+            const imgRes = await fetch(attachedImageUrl);
+            if (imgRes.ok) {
+              const imgBuf = new Uint8Array(await imgRes.arrayBuffer());
+              if (imgBuf.length > 0 && imgBuf.length < 4_500_000) {
+                mediaForensics = await analyzeImageEdge(
+                  imgBuf,
+                  attachedImageUrl.split("/").pop()?.split("?")[0] || "post-image.jpg",
+                  imgRes.headers.get("content-type") || "image/jpeg",
+                  params.ai
+                );
+                attachedMediaFromSocial = true;
+              }
+            }
+          } catch {
+            // optional attached media
+          }
         }
         const step: AgentTraceStep = {
-          agent: "Domain Forensics Agent",
-          role: "News & URL Provenance",
+          agent: "Source & Post Extractor",
+          role: "Social / Web & Domain Provenance",
           status: df.risk_level === "high" ? "warning" : "completed",
           duration_ms: Date.now() - t0,
-          summary: `Audited ${df.domain} — age=${df.age_days ?? "?"}d, risk=${df.risk_level.toUpperCase()}, wayback=${df.wayback_archived}.`,
-          tools_used: ["RDAP", "Cloudflare DoH SPF/DMARC", "Wayback Machine", "HTML Scraper"],
+          summary: `Audited ${df.domain} — ${articleText ? `extracted ${articleText.length} chars` : "metadata only"}${mediaForensics ? " + attached image scanned" : ""}, risk=${df.risk_level.toUpperCase()}.`,
+          tools_used: ["FxTwitter / Reddit / Jina Reader", "RDAP", "Cloudflare DoH", "Wayback Machine"],
         };
         trace.push(step);
         await emit({ type: "agent_done", step });
@@ -924,16 +1352,17 @@ export async function runEdgeInvestigation(params: {
     await emit({ type: "agent_done", step: stepD });
 
     const t1 = Date.now();
-    await emit({ type: "agent_start", agent: "Authoritative Evidence Grounder", detail: "Querying OpenAlex (with retraction checks), PubMed & Wikipedia in parallel" });
-    const evidenceLists = await Promise.all(spans.map((s) => groundClaimParallel(s.text)));
+    await emit({ type: "agent_start", agent: "Authoritative Evidence Grounder", detail: "Querying Google News RSS, OpenAlex (with retraction checks), PubMed & Wikipedia in parallel" });
+    const topicAnchor = spans.length ? extractQueryTerms(spans[0].text, 4) : "";
+    const evidenceLists = await Promise.all(spans.map((s, i) => groundClaimParallel(s.text, i > 0 ? topicAnchor : "")));
     const totalSources = evidenceLists.reduce((a, b) => a + b.length, 0);
     const stepG: AgentTraceStep = {
       agent: "Authoritative Evidence Grounder",
-      role: "Multi-Registry Retrieval",
+      role: "News & Scholarly Retrieval",
       status: totalSources > 0 ? "completed" : "warning",
       duration_ms: Date.now() - t1,
-      summary: `Retrieved ${totalSources} primary source(s) across OpenAlex (with retraction checks), PubMed, and Wikipedia.`,
-      tools_used: ["OpenAlex API", "PubMed E-utilities", "Wikipedia REST", "BGE-base Semantic Scoring"],
+      summary: `Retrieved ${totalSources} primary source(s) across live News RSS, OpenAlex, PubMed, and Wikipedia.`,
+      tools_used: ["Bing & Google News RSS", "OpenAlex API", "PubMed E-utilities", "Wikipedia REST", "BGE-base"],
     };
     trace.push(stepG);
     await emit({ type: "agent_done", step: stepG });
@@ -1020,7 +1449,7 @@ export async function runEdgeInvestigation(params: {
           : "None.";
 
         const llmOut = await callReasoningLLM(
-          "You are a forensic verification pair: (1) Investigator and (2) Adversarial Skeptic. Classify the claim into exactly one of: VERIFIED, MANGLED, REFUTED, UNVERIFIED. Use MANGLED when a real topic/study is exaggerated, stripped of caveats, or uses inflated numbers. Use UNVERIFIED if primary sources do not clearly prove/disprove the claim. Return ONLY valid JSON: {\"verdict\":\"VERIFIED|MANGLED|REFUTED|UNVERIFIED\",\"confidence\":0.0-1.0,\"explanation\":\"2 concise factual sentences citing evidence\",\"skeptic_challenge\":\"1-2 sentences where the Adversarial Skeptic challenges the draft verdict\"}.",
+          "You are a forensic verification pair: (1) Investigator and (2) Adversarial Skeptic. Classify the claim into exactly one of: VERIFIED, MANGLED, REFUTED, UNVERIFIED. Rules: (a) Use VERIFIED when credible primary/news/scholarly sources corroborate the core claim. (b) [NEWS] items from Google News RSS contain headlines/titles only (not full article bodies) and may report amounts in local currency (e.g., INR crore vs USD billion) — do NOT mark a breaking news claim REFUTED solely because a secondary detail or currency conversion is omitted from a headline; use VERIFIED if reputable outlets confirm the event, or UNVERIFIED if headline evidence is insufficient. (c) Use MANGLED when a real topic/study is exaggerated, stripped of caveats, or uses inflated numbers. (d) Use REFUTED only when sources directly contradict the claim or citations are fake/retracted. Return ONLY valid JSON: {\"verdict\":\"VERIFIED|MANGLED|REFUTED|UNVERIFIED\",\"confidence\":0.0-1.0,\"explanation\":\"2 concise factual sentences citing evidence\",\"skeptic_challenge\":\"1-2 sentences where the Adversarial Skeptic challenges the draft verdict\"}.",
           `CLAIM: ${span.text}\nDETERMINISTIC NUMERIC GUARDRAIL: ${numericCheck.status} — ${numericCheck.detail}\nCITATION REGISTRY AUDIT:\n${citBlock}\nRETRIEVED PRIMARY SOURCES:\n${sourceBlock}`,
           params.ai,
           params.providerHeaders
@@ -1081,7 +1510,12 @@ export async function runEdgeInvestigation(params: {
   const hasFakeOrRetracted = Boolean(textForensics?.citation_audits.some((c) => c.exists === false || c.is_retracted));
   const verdicts = claims.map((c) => c.verdict);
 
-  if (mediaForensics && mediaForensics.synthetic_likelihood === "confirmed_metadata") {
+  if (!workingText && extractionWarning && !params.imageBytes && !params.audioBytes) {
+    overallVerdict = "UNVERIFIED";
+    confidence = 0.0;
+    summary = extractionWarning;
+    skepticNote = "Target URL returned no readable text (blocked by login wall, bot gate, or private post). Paste text directly or attach a screenshot.";
+  } else if (mediaForensics && mediaForensics.synthetic_likelihood === "confirmed_metadata") {
     overallVerdict = "SYNTHETIC";
     confidence = 0.94;
     summary = `Forensic metadata/C2PA inspection confirmed AI-generated or synthetic media provenance (${mediaForensics.ai_generator_tags.slice(0, 3).join(", ")}).`;
@@ -1092,7 +1526,7 @@ export async function runEdgeInvestigation(params: {
     confidence = 0.89;
     summary = `Forensic audit refuted ${refN} of ${claims.length} core claim(s) against authoritative primary registries${hasFakeOrRetracted ? " and detected fabricated/retracted citations." : "."}`;
     skepticNote = "Adversarial Skeptic verified hard contradictions and/or non-existent/retracted bibliographic proofs.";
-  } else if (mediaForensics && mediaForensics.synthetic_likelihood === "elevated") {
+  } else if (mediaForensics && mediaForensics.synthetic_likelihood === "elevated" && (!attachedMediaFromSocial || claims.length === 0)) {
     overallVerdict = "SYNTHETIC";
     confidence = 0.78;
     summary = "Media forensics surfaced elevated tampering or synthetic-generation cues (entropy anomaly, sterile audio floor, or Vision forensics).";

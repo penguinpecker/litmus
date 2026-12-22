@@ -42,6 +42,7 @@ class EvidenceSource(BaseModel):
     id: str
     title: str
     source_type: Literal[
+        "news",
         "openalex",
         "crossref",
         "pubmed",

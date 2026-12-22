@@ -5,13 +5,29 @@ import datetime as dt
 import ipaddress
 import re
 import socket
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
+import html as html_lib
 
 import dns.resolver
 import httpx
 from bs4 import BeautifulSoup
 
 from app.models import DomainForensics
+
+SCRAPER_WALL_RE = re.compile(
+    r"(javascript is not available|enable javascript|javascript is disabled|verify you are a human|just a moment\.\.\.|checking your browser|access denied|attention required|please turn javascript on|captcha|cloudflare ray id)",
+    re.I,
+)
+
+
+def _is_scraper_wall(text: str) -> bool:
+    clean = (text or "").strip()
+    if not clean:
+        return True
+    if SCRAPER_WALL_RE.search(clean) and len(clean) < 1200:
+        return True
+    hits = re.findall(r"javascript|enable cookies|supported browser|help center|terms of service|privacy policy", clean, re.I)
+    return len(hits) >= 4 and len(clean) < 800
 
 KNOWN_SATIRE_DOMAINS = {
     "theonion.com",
@@ -189,30 +205,102 @@ async def inspect_url_and_scrape(url: str) -> tuple[DomainForensics, str]:
         wayback_task = asyncio.create_task(_fetch_wayback(client, url))
         dns_task = asyncio.to_thread(_check_dns_records, domain)
 
-        try:
-            page_res = await client.get(url, timeout=8.0)
-            if page_res.status_code == 200 and "text/html" in page_res.headers.get("content-type", "").lower():
-                soup = BeautifulSoup(page_res.text, "html.parser")
-                if soup.title and soup.title.string:
-                    scraped_title = soup.title.string.strip()[:220]
-                for meta_name in ("author", "article:author", "parsely-author"):
-                    tag = soup.find("meta", attrs={"name": meta_name}) or soup.find("meta", attrs={"property": meta_name})
-                    if tag and tag.get("content"):
-                        author = str(tag["content"]).strip()[:120]
-                        break
-                for date_name in ("article:published_time", "pubdate", "date"):
-                    tag = soup.find("meta", attrs={"property": date_name}) or soup.find("meta", attrs={"name": date_name})
-                    if tag and tag.get("content"):
-                        pub_date = str(tag["content"]).strip()[:32]
-                        break
-                for bad in soup(["script", "style", "noscript", "nav", "footer", "aside"]):
-                    bad.decompose()
-                paragraphs = [p.get_text(" ", strip=True) for p in soup.find_all("p")]
-                article_text = "\n".join(p for p in paragraphs if len(p) > 35)[:4500]
-            else:
-                flags.append(f"Source URL returned HTTP {page_res.status_code}; limited live article scraping.")
-        except Exception as e:
-            flags.append(f"Could not fetch live webpage HTML ({type(e).__name__}); domain & archive checks still ran.")
+        x_match = re.match(r"^https?://(?:www\.|mobile\.)?(?:x|twitter)\.com/([^/?#]+)/status/(\d+)", url.strip(), re.I)
+        if x_match:
+            handle, tweet_id = x_match.group(1), x_match.group(2)
+            extracted = False
+            try:
+                fx = await client.get(f"https://api.fxtwitter.com/{handle}/status/{tweet_id}", timeout=7.0)
+                if fx.status_code == 200:
+                    tw = (fx.json() or {}).get("tweet") or {}
+                    if tw.get("text"):
+                        auth = tw.get("author") or {}
+                        author = f"{auth.get('name', '')} (@{auth.get('screen_name', handle)})".strip()
+                        scraped_title = f"Post by {author} on X"
+                        pub_date = tw.get("created_at")
+                        quote_tw = tw.get("quote") or {}
+                        q_part = f"\n\nQuoted (@{(quote_tw.get('author') or {}).get('screen_name', 'user')}): {quote_tw.get('text')}" if quote_tw.get("text") else ""
+                        article_text = f"{tw['text']}{q_part}".strip()
+                        flags.append("Extracted via FxTwitter API.")
+                        extracted = True
+            except Exception:
+                pass
+            if not extracted:
+                try:
+                    vx = await client.get(f"https://api.vxtwitter.com/{handle}/status/{tweet_id}", timeout=7.0)
+                    if vx.status_code == 200:
+                        tw = vx.json() or {}
+                        if tw.get("text"):
+                            author = f"{tw.get('user_name', '')} (@{tw.get('user_screen_name', handle)})".strip()
+                            scraped_title = f"Post by {author} on X"
+                            pub_date = tw.get("date")
+                            article_text = tw["text"].strip()
+                            flags.append("Extracted via VxTwitter API.")
+                            extracted = True
+                except Exception:
+                    pass
+            if not extracted:
+                flags.append("Could not retrieve post text from X (private, deleted, or rate-limited).")
+        elif domain == "reddit.com" and "/comments/" in url.lower():
+            try:
+                rj = await client.get(f"{url.split('?')[0].rstrip('/')}.json", timeout=7.0)
+                if rj.status_code == 200:
+                    post = rj.json()[0]["data"]["children"][0]["data"]
+                    scraped_title = post.get("title")
+                    author = f"u/{post.get('author')}" if post.get("author") else None
+                    article_text = "\n\n".join(x for x in [post.get("title"), post.get("selftext")] if x)[:3500]
+                    flags.append("Extracted via Reddit JSON API.")
+            except Exception:
+                pass
+        elif domain in ("youtube.com", "youtu.be"):
+            try:
+                yt = await client.get(f"https://www.youtube.com/oembed?url={quote(url, safe='')}&format=json", timeout=7.0)
+                if yt.status_code == 200:
+                    d = yt.json()
+                    scraped_title = d.get("title")
+                    author = d.get("author_name")
+                    article_text = f"YouTube video by {author or 'creator'}: {scraped_title}"
+                    flags.append("Extracted via YouTube oEmbed.")
+            except Exception:
+                pass
+        else:
+            try:
+                page_res = await client.get(url, timeout=8.0)
+                if page_res.status_code == 200 and "text/html" in page_res.headers.get("content-type", "").lower():
+                    soup = BeautifulSoup(page_res.text, "html.parser")
+                    if soup.title and soup.title.string:
+                        cand_title = soup.title.string.strip()[:220]
+                        if not _is_scraper_wall(cand_title):
+                            scraped_title = cand_title
+                    for meta_name in ("author", "article:author", "parsely-author"):
+                        tag = soup.find("meta", attrs={"name": meta_name}) or soup.find("meta", attrs={"property": meta_name})
+                        if tag and tag.get("content"):
+                            author = str(tag["content"]).strip()[:120]
+                            break
+                    for date_name in ("article:published_time", "pubdate", "date"):
+                        tag = soup.find("meta", attrs={"property": date_name}) or soup.find("meta", attrs={"name": date_name})
+                        if tag and tag.get("content"):
+                            pub_date = str(tag["content"]).strip()[:32]
+                            break
+                    for bad in soup(["script", "style", "noscript", "nav", "footer", "aside"]):
+                        bad.decompose()
+                    paragraphs = [p.get_text(" ", strip=True) for p in soup.find_all("p")]
+                    cand_text = "\n".join(p for p in paragraphs if len(p) > 35 and not _is_scraper_wall(p))[:4500]
+                    if cand_text and not _is_scraper_wall(cand_text):
+                        article_text = cand_text
+            except Exception as e:
+                flags.append(f"Could not fetch live webpage HTML ({type(e).__name__}); trying headless reader.")
+
+            if not article_text:
+                try:
+                    jr = await client.get(f"https://r.jina.ai/{url}", headers={"Accept": "text/plain"}, timeout=8.0)
+                    if jr.status_code == 200:
+                        body = re.sub(r"^(?:Title|URL Source|Published Time|Markdown Content):.*\n?", "", jr.text[:4000], flags=re.M).strip()
+                        if len(body) > 60 and not _is_scraper_wall(body):
+                            article_text = html_lib.unescape(body)[:3500]
+                            flags.append("Extracted via Jina JS Reader.")
+                except Exception:
+                    pass
 
         (registrar, created_date, age_days), (wb_archived, wb_date, wb_url), (has_spf, has_dmarc) = (
             await asyncio.gather(rdap_task, wayback_task, dns_task)

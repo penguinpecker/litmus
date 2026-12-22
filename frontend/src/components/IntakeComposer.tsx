@@ -22,6 +22,7 @@ interface IntakeComposerProps {
 }
 
 const URL_ONLY_RE = /^https?:\/\/\S+$/i;
+const BARE_SOCIAL_URL_RE = /^(?:www\.|mobile\.)?(?:x\.com|twitter\.com|reddit\.com|youtube\.com|youtu\.be)\/\S+$/i;
 
 const SHORT_SAMPLE_NAMES: Record<string, string> = {
   "mangled-health-forward": "Health forward",
@@ -48,12 +49,18 @@ export function IntakeComposer({
     if (!canSubmit) return;
     const trimmed = input.trim();
     if (file) {
-      const isUrl = URL_ONLY_RE.test(trimmed);
-      onRunMedia(file, isUrl ? "" : trimmed, isUrl ? trimmed : "");
+      const normalizedUrl = URL_ONLY_RE.test(trimmed)
+        ? trimmed
+        : BARE_SOCIAL_URL_RE.test(trimmed)
+          ? `https://${trimmed}`
+          : "";
+      onRunMedia(file, normalizedUrl ? "" : trimmed, normalizedUrl);
       return;
     }
     if (URL_ONLY_RE.test(trimmed)) {
       onRunText({ url: trimmed });
+    } else if (BARE_SOCIAL_URL_RE.test(trimmed)) {
+      onRunText({ url: `https://${trimmed}` });
     } else {
       onRunText({ text: trimmed });
     }
