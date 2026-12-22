@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { motion } from "motion/react";
 import {
   ArrowUp,
   FilePdf,
@@ -26,7 +27,7 @@ const SHORT_SAMPLE_NAMES: Record<string, string> = {
   "mangled-health-forward": "Health forward",
   "fabricated-retracted-slop": "Fake DOIs",
   "verified-science": "CRISPR fact",
-  "satire-news-url": "The Onion URL",
+  "satire-news-url": "The Onion",
 };
 
 export function IntakeComposer({
@@ -73,62 +74,77 @@ export function IntakeComposer({
   };
 
   return (
-    <div className="mx-auto w-full max-w-3xl space-y-3">
-      <div
-        onDragOver={(e) => {
-          e.preventDefault();
-          setDragging(true);
+    <div className="mx-auto w-full max-w-3xl space-y-3.5">
+      <motion.div
+        animate={{
+          transform: dragging ? "scale(1.015)" : "scale(1)",
         }}
-        onDragLeave={() => setDragging(false)}
-        onDrop={handleDrop}
-        className={`rounded-2xl border bg-white transition-colors ${
-          dragging
-            ? "border-[#111111] bg-[#F4F3EF]/60"
-            : "border-[#E7E5E0] focus-within:border-[#111111] shadow-[0_2px_12px_rgba(0,0,0,0.03)]"
-        }`}
+        transition={{ type: "spring", stiffness: 360, damping: 28 }}
+        className={isRunning ? "portal-beam" : "portal-beam-idle"}
       >
-        <textarea
-          aria-label="Claim, URL, or caption"
-          rows={3}
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={handleKeyDown}
-          placeholder="Paste a claim, URL, or drop an image, audio clip, or PDF…"
-          className="w-full resize-none rounded-t-2xl bg-transparent px-4 pt-4 pb-2 text-[15px] leading-relaxed text-[#111111] placeholder:text-[#8A877F] focus:outline-none"
-        />
+        <div
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDragging(true);
+          }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={handleDrop}
+          className="relative overflow-hidden rounded-[17px] bg-[#0D1017]/95 backdrop-blur-xl"
+        >
+          {/* Optical Laser Sweep during Active Scan */}
+          {isRunning && (
+            <div
+              aria-hidden="true"
+              className="laser-sweep pointer-events-none absolute inset-x-0 top-0 z-20 h-14 bg-gradient-to-b from-transparent via-[#38BDF8]/18 to-transparent border-b border-[#38BDF8]/55"
+            />
+          )}
 
-        {file && (
-          <div className="px-4 pb-2">
-            <span className="inline-flex items-center gap-2 rounded-lg border border-[#E7E5E0] bg-[#FBFBF9] px-2.5 py-1 text-xs font-medium text-[#111111]">
-              {file.type.startsWith("image/") ? (
-                <ImageIcon size={14} weight="bold" />
-              ) : file.type.startsWith("audio/") ? (
-                <Waveform size={14} weight="bold" />
-              ) : (
-                <FilePdf size={14} weight="bold" />
-              )}
-              <span className="max-w-[240px] truncate">{file.name}</span>
-              <span className="font-mono text-[11px] text-[#8A877F] tabular-nums">
-                {(file.size / 1024).toFixed(0)}KB
+          {/* Drag Crosshair Reticles */}
+          {dragging && (
+            <div aria-hidden="true" className="pointer-events-none absolute inset-2 z-20 rounded-xl border border-dashed border-[#38BDF8]/70" />
+          )}
+
+          <textarea
+            aria-label="Claim, URL, or caption"
+            rows={3}
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={handleKeyDown}
+            placeholder="Drop a claim, link, image, audio clip, or PDF…"
+            className="w-full resize-none bg-transparent px-4 pt-4 pb-2 text-[15px] leading-relaxed text-[#F5F5F7] placeholder:text-[#6B7280] focus:outline-none"
+          />
+
+          {file && (
+            <div className="px-4 pb-2">
+              <span className="inline-flex items-center gap-2 rounded-lg border border-white/12 bg-white/[0.05] px-2.5 py-1 text-xs font-medium text-[#F5F5F7]">
+                {file.type.startsWith("image/") ? (
+                  <ImageIcon size={14} weight="bold" className="text-[#38BDF8]" />
+                ) : file.type.startsWith("audio/") ? (
+                  <Waveform size={14} weight="bold" className="text-[#A855F7]" />
+                ) : (
+                  <FilePdf size={14} weight="bold" className="text-[#F43F5E]" />
+                )}
+                <span className="max-w-[240px] truncate">{file.name}</span>
+                <span className="font-mono text-[11px] text-[#9CA3AF] tabular-nums">
+                  {(file.size / 1024).toFixed(0)}KB
+                </span>
+                <button
+                  type="button"
+                  aria-label="Remove file"
+                  onClick={() => setFile(null)}
+                  className="text-[#9CA3AF] hover:text-white"
+                >
+                  <X size={13} weight="bold" />
+                </button>
               </span>
-              <button
-                type="button"
-                aria-label="Remove file"
-                onClick={() => setFile(null)}
-                className="text-[#8A877F] hover:text-[#111111]"
-              >
-                <X size={13} weight="bold" />
-              </button>
-            </span>
-          </div>
-        )}
+            </div>
+          )}
 
-        <div className="flex items-center justify-between border-t border-[#F1F0EC] px-3 py-2.5">
-          <div className="flex items-center gap-1">
+          <div className="flex items-center justify-between border-t border-white/[0.07] px-3 py-2.5">
             <button
               type="button"
               onClick={() => fileRef.current?.click()}
-              className="pressable inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-[#5C5A54] hover:bg-[#F4F3EF] hover:text-[#111111]"
+              className="pressable inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-[#9CA3AF] hover:bg-white/[0.06] hover:text-white"
             >
               <Paperclip size={15} weight="bold" />
               <span>Attach</span>
@@ -140,55 +156,61 @@ export function IntakeComposer({
               className="hidden"
               onChange={(e) => setFile(e.target.files?.[0] || null)}
             />
-          </div>
 
-          <div className="flex items-center gap-2.5">
-            <kbd className="hidden rounded border border-[#E7E5E0] bg-[#FBFBF9] px-1.5 py-0.5 font-mono text-[10px] text-[#8A877F] sm:inline-block">
-              ⌘↵
-            </kbd>
-            <button
-              type="button"
-              disabled={!canSubmit}
-              onClick={submit}
-              className="pressable inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#111111] px-3.5 text-xs font-semibold text-white hover:bg-[#2A2A28] disabled:cursor-not-allowed disabled:opacity-35"
-            >
-              <span>{isRunning ? "Testing" : "Test"}</span>
-              <ArrowUp size={13} weight="bold" />
-            </button>
+            <div className="flex items-center gap-2.5">
+              <kbd className="hidden rounded border border-white/10 bg-white/[0.04] px-1.5 py-0.5 font-mono text-[10px] text-[#6B7280] sm:inline-block">
+                ⌘↵
+              </kbd>
+              <button
+                type="button"
+                disabled={!canSubmit}
+                onClick={submit}
+                className="pressable inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#F5F5F7] px-3.5 text-xs font-semibold text-[#07080B] hover:bg-white disabled:cursor-not-allowed disabled:opacity-30"
+              >
+                <span>{isRunning ? "Scanning" : "Test"}</span>
+                <ArrowUp size={13} weight="bold" />
+              </button>
+            </div>
           </div>
         </div>
-      </div>
+      </motion.div>
 
-      {/* Whisper-clean 1-line example chips */}
+      {/* Staggered Portal Preset Chips */}
       <div className="flex flex-wrap items-center justify-center gap-1.5">
-        {samples.map((s) => (
-          <button
+        {samples.map((s, i) => (
+          <motion.button
             key={s.id}
             type="button"
             disabled={isRunning}
+            initial={{ opacity: 0, transform: "translateY(6px)" }}
+            animate={{ opacity: 1, transform: "translateY(0px)" }}
+            transition={{ duration: 0.28, delay: i * 0.04, ease: [0.23, 1, 0.32, 1] }}
             onClick={() => {
               setFile(null);
               setInput(s.input_type === "url" ? s.url || "" : s.text || "");
               onRunText({ sample_id: s.id });
             }}
-            className="pressable rounded-full border border-[#E7E5E0] bg-white px-3 py-1 text-xs font-medium text-[#5C5A54] hover:border-[#111111] hover:text-[#111111] disabled:opacity-40"
+            className="pressable rounded-full border border-white/[0.09] bg-white/[0.03] px-3 py-1 text-xs font-medium text-[#9CA3AF] backdrop-blur-sm hover:border-white/25 hover:bg-white/[0.07] hover:text-white disabled:opacity-35"
           >
             {SHORT_SAMPLE_NAMES[s.id] || s.label}
-          </button>
+          </motion.button>
         ))}
-        <button
+        <motion.button
           type="button"
           disabled={isRunning}
+          initial={{ opacity: 0, transform: "translateY(6px)" }}
+          animate={{ opacity: 1, transform: "translateY(0px)" }}
+          transition={{ duration: 0.28, delay: 0.18, ease: [0.23, 1, 0.32, 1] }}
           onClick={() => {
             setFile(null);
             setInput("");
             onRunSampleImage();
           }}
-          className="pressable inline-flex items-center gap-1.5 rounded-full border border-[#E7E5E0] bg-white px-3 py-1 text-xs font-medium text-[#5C5A54] hover:border-[#111111] hover:text-[#111111] disabled:opacity-40"
+          className="pressable inline-flex items-center gap-1.5 rounded-full border border-white/[0.09] bg-white/[0.03] px-3 py-1 text-xs font-medium text-[#9CA3AF] backdrop-blur-sm hover:border-white/25 hover:bg-white/[0.07] hover:text-white disabled:opacity-35"
         >
-          <Scan size={13} weight="bold" />
+          <Scan size={13} weight="bold" className="text-[#A855F7]" />
           <span>Tamper image</span>
-        </button>
+        </motion.button>
       </div>
     </div>
   );

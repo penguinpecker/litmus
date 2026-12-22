@@ -40,8 +40,8 @@ export function CounterProofPanel({ result }: CounterProofPanelProps) {
   };
 
   return (
-    <section className="overflow-hidden rounded-2xl border border-[#E7E5E0] bg-white">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E7E5E0] px-4 py-3">
+    <section className="overflow-hidden rounded-2xl border border-white/[0.09] bg-[#0D1017]/88 backdrop-blur-xl">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] px-4 py-3">
         <div className="flex items-center gap-1">
           {(Object.keys(FORMAT_LABELS) as FormatKey[]).map((key) => (
             <button
@@ -50,8 +50,8 @@ export function CounterProofPanel({ result }: CounterProofPanelProps) {
               onClick={() => setFormat(key)}
               className={`pressable rounded-md px-2.5 py-1 text-xs font-medium ${
                 format === key
-                  ? "bg-[#111111] text-white"
-                  : "text-[#5C5A54] hover:bg-[#F4F3EF] hover:text-[#111111]"
+                  ? "bg-[#F5F5F7] text-[#07080B]"
+                  : "text-[#9CA3AF] hover:bg-white/[0.06] hover:text-white"
               }`}
             >
               {FORMAT_LABELS[key]}
@@ -69,7 +69,7 @@ export function CounterProofPanel({ result }: CounterProofPanelProps) {
                 "text/markdown;charset=utf-8"
               )
             }
-            className="pressable inline-flex items-center gap-1 rounded-md border border-[#E7E5E0] bg-white px-2.5 py-1 text-xs font-medium text-[#111111] hover:bg-[#F4F3EF]"
+            className="pressable inline-flex items-center gap-1 rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-1 text-xs font-medium text-[#E5E7EB] hover:bg-white/[0.08]"
           >
             <DownloadSimple size={13} weight="bold" />
             <span>.md</span>
@@ -83,7 +83,7 @@ export function CounterProofPanel({ result }: CounterProofPanelProps) {
                 "application/json;charset=utf-8"
               )
             }
-            className="pressable inline-flex items-center gap-1 rounded-md border border-[#E7E5E0] bg-white px-2.5 py-1 text-xs font-medium text-[#111111] hover:bg-[#F4F3EF]"
+            className="pressable inline-flex items-center gap-1 rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-1 text-xs font-medium text-[#E5E7EB] hover:bg-white/[0.08]"
           >
             <DownloadSimple size={13} weight="bold" />
             <span>.json</span>
@@ -91,7 +91,7 @@ export function CounterProofPanel({ result }: CounterProofPanelProps) {
           <button
             type="button"
             onClick={handleCopy}
-            className="pressable inline-flex items-center gap-1.5 rounded-md bg-[#111111] px-3 py-1 text-xs font-semibold text-white hover:bg-[#2A2A28]"
+            className="pressable inline-flex items-center gap-1.5 rounded-md bg-[#F5F5F7] px-3 py-1 text-xs font-semibold text-[#07080B] hover:bg-white"
           >
             {copied ? <Check size={13} weight="bold" /> : <Copy size={13} weight="bold" />}
             <span>{copied ? "Copied" : "Copy"}</span>
@@ -99,7 +99,7 @@ export function CounterProofPanel({ result }: CounterProofPanelProps) {
         </div>
       </div>
 
-      <pre className="max-h-80 overflow-auto whitespace-pre-wrap bg-[#FBFBF9] p-5 font-mono text-xs leading-relaxed text-[#111111]">
+      <pre className="max-h-80 overflow-auto whitespace-pre-wrap bg-[#080A0F] p-5 font-mono text-xs leading-relaxed text-[#E5E7EB]">
         {activeText}
       </pre>
     </section>

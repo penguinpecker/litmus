@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
 import { WarningCircle } from "@phosphor-icons/react";
 import {
   analyzeMediaUpload,
@@ -16,7 +17,9 @@ import type {
   LedgerSummaryItem,
   ProviderSettings,
   SampleCase,
+  Verdict,
 } from "@/lib/types";
+import { PortalBackdrop } from "@/components/PortalBackdrop";
 import { TopBar } from "@/components/TopBar";
 import { IntakeComposer } from "@/components/IntakeComposer";
 import { AgentSwarmStream } from "@/components/AgentSwarmStream";
@@ -78,7 +81,7 @@ export default function HomePage() {
     setError(null);
     setIsRunning(true);
     setLiveSteps([]);
-    setActiveAgent({ agent: "Running checks", detail: "" });
+    setActiveAgent({ agent: "Initializing portal scan", detail: "" });
     setResult(null);
 
     try {
@@ -105,7 +108,7 @@ export default function HomePage() {
     setError(null);
     setIsRunning(true);
     setLiveSteps([]);
-    setActiveAgent({ agent: `Inspecting ${file.name}`, detail: "" });
+    setActiveAgent({ agent: `Scanning ${file.name}`, detail: "" });
     setResult(null);
 
     try {
@@ -126,7 +129,7 @@ export default function HomePage() {
     setError(null);
     setIsRunning(true);
     setLiveSteps([]);
-    setActiveAgent({ agent: "Running media forensics", detail: "" });
+    setActiveAgent({ agent: "Running optical media scan", detail: "" });
     setResult(null);
 
     try {
@@ -157,112 +160,164 @@ export default function HomePage() {
   };
 
   const isEmptyHero = !result && !isRunning && liveSteps.length === 0;
+  const portalMode: "idle" | "scanning" | Verdict = isRunning
+    ? "scanning"
+    : result
+      ? result.overall_verdict
+      : "idle";
 
   return (
-    <div className="min-h-[100dvh] bg-[#FBFBF9]">
-      <TopBar
-        activeView={activeView}
-        onChangeView={(v) => {
-          setActiveView(v);
-          if (v === "ledger") refreshLedger();
-        }}
-        ledgerCount={ledgerStats.total || 0}
-        providerSettings={providerSettings}
-        onOpenSettings={() => setSettingsOpen(true)}
-      />
+    <div className="relative min-h-[100dvh] bg-[#07080B]">
+      <PortalBackdrop mode={portalMode} />
 
-      <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
-        {activeView === "workbench" ? (
-          <div className={isEmptyHero ? "pt-12 sm:pt-20 space-y-8" : "space-y-5"}>
-            {isEmptyHero && (
-              <h1 className="mx-auto max-w-xl text-center text-3xl font-semibold tracking-[-0.03em] text-[#111111] sm:text-4xl">
-                Test any claim, link, or file.
-              </h1>
-            )}
+      <div className="relative z-10">
+        <TopBar
+          activeView={activeView}
+          onChangeView={(v) => {
+            setActiveView(v);
+            if (v === "ledger") refreshLedger();
+          }}
+          ledgerCount={ledgerStats.total || 0}
+          providerSettings={providerSettings}
+          onOpenSettings={() => setSettingsOpen(true)}
+          portalMode={portalMode}
+        />
 
-            <IntakeComposer
-              samples={samples}
-              isRunning={isRunning}
-              onRunText={handleRunText}
-              onRunMedia={handleRunMedia}
-              onRunSampleImage={handleRunSampleImage}
-            />
-
-            {error && (
-              <div
-                role="alert"
-                className="mx-auto flex max-w-3xl items-center gap-2 rounded-xl border border-[#F8C4CC] bg-[#FDEBEC] px-4 py-3 text-xs font-medium text-[#9F1239]"
+        <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
+          <AnimatePresence mode="wait">
+            {activeView === "workbench" ? (
+              <motion.div
+                key="workbench"
+                initial={{ opacity: 0, transform: "translateY(6px)" }}
+                animate={{ opacity: 1, transform: "translateY(0px)" }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }}
+                className={isEmptyHero ? "space-y-8 pt-14 sm:pt-24" : "space-y-5"}
               >
-                <WarningCircle size={16} weight="bold" className="shrink-0" />
-                <span>{error}</span>
-              </div>
-            )}
+                {isEmptyHero && (
+                  <motion.h1
+                    initial={{ opacity: 0, transform: "translateY(10px)" }}
+                    animate={{ opacity: 1, transform: "translateY(0px)" }}
+                    transition={{ duration: 0.42, ease: [0.23, 1, 0.32, 1] }}
+                    className="mx-auto max-w-xl text-center text-3xl font-semibold tracking-[-0.03em] text-[#F5F5F7] sm:text-5xl"
+                  >
+                    Test any claim, link, or file.
+                  </motion.h1>
+                )}
 
-            <div className="mx-auto max-w-4xl space-y-4">
-              <AgentSwarmStream activeAgent={activeAgent} steps={liveSteps} isRunning={isRunning} />
+                <IntakeComposer
+                  samples={samples}
+                  isRunning={isRunning}
+                  onRunText={handleRunText}
+                  onRunMedia={handleRunMedia}
+                  onRunSampleImage={handleRunSampleImage}
+                />
 
-              {result && (
-                <div className="space-y-4">
-                  <VerdictBanner result={result} />
+                {error && (
+                  <motion.div
+                    role="alert"
+                    initial={{ opacity: 0, transform: "scale(0.97)" }}
+                    animate={{ opacity: 1, transform: "scale(1)" }}
+                    className="mx-auto flex max-w-3xl items-center gap-2 rounded-xl border border-[#F43F5E]/40 bg-[#F43F5E]/14 px-4 py-3 text-xs font-medium text-[#FDA4AF]"
+                  >
+                    <WarningCircle size={16} weight="bold" className="shrink-0" />
+                    <span>{error}</span>
+                  </motion.div>
+                )}
 
-                  {/* Clean 1-Word Segmented Tab Bar */}
-                  <div className="flex items-center gap-1 border-b border-[#E7E5E0] pb-2.5">
-                    {(
-                      [
-                        { id: "claims", label: "Claims", show: true },
-                        { id: "graph", label: "Graph", show: true },
-                        { id: "media", label: "Media", show: Boolean(result.media_forensics) },
-                        { id: "domain", label: "Source", show: Boolean(result.domain_forensics) },
-                        { id: "counterproof", label: "Share", show: true },
-                      ] as Array<{ id: ResultTab; label: string; show: boolean }>
-                    )
-                      .filter((t) => t.show)
-                      .map((t) => (
-                        <button
-                          key={t.id}
-                          type="button"
-                          onClick={() => setResultTab(t.id)}
-                          className={`pressable rounded-lg px-3 py-1.5 text-xs font-medium ${
-                            resultTab === t.id
-                              ? "bg-[#111111] text-white"
-                              : "text-[#5C5A54] hover:bg-[#F1F0EC] hover:text-[#111111]"
-                          }`}
+                <div className="mx-auto max-w-4xl space-y-4">
+                  <AgentSwarmStream activeAgent={activeAgent} steps={liveSteps} isRunning={isRunning} />
+
+                  {result && (
+                    <div className="space-y-4">
+                      <VerdictBanner result={result} />
+
+                      {/* Spring-Morphing 1-Word Segmented Tab Bar */}
+                      <div className="flex items-center gap-1 border-b border-white/[0.08] pb-2.5">
+                        {(
+                          [
+                            { id: "claims", label: "Claims", show: true },
+                            { id: "graph", label: "Graph", show: true },
+                            { id: "media", label: "Media", show: Boolean(result.media_forensics) },
+                            { id: "domain", label: "Source", show: Boolean(result.domain_forensics) },
+                            { id: "counterproof", label: "Share", show: true },
+                          ] as Array<{ id: ResultTab; label: string; show: boolean }>
+                        )
+                          .filter((t) => t.show)
+                          .map((t) => {
+                            const active = resultTab === t.id;
+                            return (
+                              <button
+                                key={t.id}
+                                type="button"
+                                onClick={() => setResultTab(t.id)}
+                                className={`pressable relative z-10 rounded-lg px-3 py-1.5 text-xs font-medium ${
+                                  active ? "text-[#07080B]" : "text-[#9CA3AF] hover:text-white"
+                                }`}
+                              >
+                                {active && (
+                                  <motion.span
+                                    layoutId="litmus-result-tab"
+                                    transition={{ type: "spring", stiffness: 440, damping: 32 }}
+                                    className="absolute inset-0 -z-10 rounded-lg bg-[#F5F5F7]"
+                                  />
+                                )}
+                                {t.label}
+                              </button>
+                            );
+                          })}
+                      </div>
+
+                      <AnimatePresence mode="wait">
+                        <motion.div
+                          key={resultTab}
+                          initial={{ opacity: 0, filter: "blur(3px)", transform: "translateY(5px)" }}
+                          animate={{ opacity: 1, filter: "blur(0px)", transform: "translateY(0px)" }}
+                          exit={{ opacity: 0, filter: "blur(2px)" }}
+                          transition={{ duration: 0.19, ease: [0.23, 1, 0.32, 1] }}
                         >
-                          {t.label}
-                        </button>
-                      ))}
-                  </div>
-
-                  {resultTab === "claims" && (
-                    <InlineRedlineView
-                      rawText={result.raw_text}
-                      claims={result.claims}
-                      textForensics={result.text_forensics}
-                    />
+                          {resultTab === "claims" && (
+                            <InlineRedlineView
+                              rawText={result.raw_text}
+                              claims={result.claims}
+                              textForensics={result.text_forensics}
+                            />
+                          )}
+                          {resultTab === "graph" && (
+                            <EvidenceGraph nodes={result.graph_nodes} edges={result.graph_edges} />
+                          )}
+                          {resultTab === "media" && result.media_forensics && (
+                            <MediaForensicsPanel media={result.media_forensics} />
+                          )}
+                          {resultTab === "domain" && result.domain_forensics && (
+                            <DomainForensicsPanel domain={result.domain_forensics} />
+                          )}
+                          {resultTab === "counterproof" && <CounterProofPanel result={result} />}
+                        </motion.div>
+                      </AnimatePresence>
+                    </div>
                   )}
-                  {resultTab === "graph" && (
-                    <EvidenceGraph nodes={result.graph_nodes} edges={result.graph_edges} />
-                  )}
-                  {resultTab === "media" && result.media_forensics && (
-                    <MediaForensicsPanel media={result.media_forensics} />
-                  )}
-                  {resultTab === "domain" && result.domain_forensics && (
-                    <DomainForensicsPanel domain={result.domain_forensics} />
-                  )}
-                  {resultTab === "counterproof" && <CounterProofPanel result={result} />}
                 </div>
-              )}
-            </div>
-          </div>
-        ) : (
-          <PublicLedger
-            items={ledgerItems}
-            stats={ledgerStats}
-            onFilter={(v, q) => refreshLedger(v, q)}
-            onSelectDossier={handleLoadDossier}
-          />
-        )}
-      </main>
+              </motion.div>
+            ) : (
+              <motion.div
+                key="ledger"
+                initial={{ opacity: 0, transform: "translateY(6px)" }}
+                animate={{ opacity: 1, transform: "translateY(0px)" }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }}
+              >
+                <PublicLedger
+                  items={ledgerItems}
+                  stats={ledgerStats}
+                  onFilter={(v, q) => refreshLedger(v, q)}
+                  onSelectDossier={handleLoadDossier}
+                />
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </main>
+      </div>
 
       <ProviderDrawer
         open={settingsOpen}

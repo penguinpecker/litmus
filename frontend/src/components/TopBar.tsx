@@ -1,7 +1,9 @@
 "use client";
 
+import { motion } from "motion/react";
 import { SlidersHorizontal } from "@phosphor-icons/react";
-import type { ProviderSettings } from "@/lib/types";
+import type { ProviderSettings, Verdict } from "@/lib/types";
+import { VERDICT_META } from "./verdictStyles";
 
 interface TopBarProps {
   activeView: "workbench" | "ledger";
@@ -9,6 +11,7 @@ interface TopBarProps {
   ledgerCount: number;
   providerSettings: ProviderSettings;
   onOpenSettings: () => void;
+  portalMode: "idle" | "scanning" | Verdict;
 }
 
 export function TopBar({
@@ -16,9 +19,17 @@ export function TopBar({
   onChangeView,
   ledgerCount,
   onOpenSettings,
+  portalMode,
 }: TopBarProps) {
+  const dotColor =
+    portalMode === "scanning"
+      ? "#38BDF8"
+      : portalMode === "idle"
+        ? "#64748B"
+        : VERDICT_META[portalMode].barColor;
+
   return (
-    <header className="sticky top-0 z-30 h-14 border-b border-[#E7E5E0] bg-[#FBFBF9]/90 backdrop-blur-sm">
+    <header className="sticky top-0 z-30 h-14 border-b border-white/[0.07] bg-[#07080B]/75 backdrop-blur-md">
       <div className="mx-auto flex h-full max-w-5xl items-center justify-between px-4 sm:px-6">
         <button
           type="button"
@@ -31,48 +42,68 @@ export function TopBar({
             alt="Litmus"
             width={28}
             height={28}
-            className="h-7 w-7 rounded-[7px] object-cover"
+            className="h-7 w-7 rounded-[7px] border border-white/10 object-cover"
           />
-          <span className="text-[15px] font-semibold tracking-[-0.02em] text-[#111111]">
+          <span className="text-[15px] font-semibold tracking-[-0.02em] text-[#F5F5F7]">
             Litmus
           </span>
+          <span
+            className={`h-1.5 w-1.5 rounded-full transition-colors duration-300 ${
+              portalMode === "scanning" ? "animate-ping" : ""
+            }`}
+            style={{ backgroundColor: dotColor }}
+          />
         </button>
 
-        <div className="flex items-center gap-1">
-          <nav aria-label="Primary" className="flex items-center gap-0.5 rounded-lg bg-[#F1F0EC] p-0.5">
-            <button
-              type="button"
-              onClick={() => onChangeView("workbench")}
-              className={`pressable rounded-[6px] px-3 py-1 text-xs font-medium ${
-                activeView === "workbench"
-                  ? "bg-white text-[#111111] shadow-[0_1px_2px_rgba(0,0,0,0.06)]"
-                  : "text-[#5C5A54] hover:text-[#111111]"
-              }`}
-            >
-              Verify
-            </button>
-            <button
-              type="button"
-              onClick={() => onChangeView("ledger")}
-              className={`pressable flex items-center gap-1.5 rounded-[6px] px-3 py-1 text-xs font-medium ${
-                activeView === "ledger"
-                  ? "bg-white text-[#111111] shadow-[0_1px_2px_rgba(0,0,0,0.06)]"
-                  : "text-[#5C5A54] hover:text-[#111111]"
-              }`}
-            >
-              <span>Ledger</span>
-              <span className="font-mono text-[11px] text-[#8A877F] tabular-nums">
-                {ledgerCount}
-              </span>
-            </button>
+        <div className="flex items-center gap-1.5">
+          <nav
+            aria-label="Primary"
+            className="relative flex items-center gap-0.5 rounded-lg border border-white/[0.08] bg-white/[0.03] p-0.5"
+          >
+            {(
+              [
+                { id: "workbench", label: "Verify" },
+                { id: "ledger", label: "Ledger", count: ledgerCount },
+              ] as const
+            ).map((item) => {
+              const active = activeView === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => onChangeView(item.id)}
+                  className={`pressable relative z-10 flex items-center gap-1.5 rounded-[6px] px-3 py-1 text-xs font-medium ${
+                    active ? "text-[#07080B]" : "text-[#9CA3AF] hover:text-white"
+                  }`}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="top-nav-pill"
+                      transition={{ type: "spring", stiffness: 450, damping: 34 }}
+                      className="absolute inset-0 -z-10 rounded-[6px] bg-[#F5F5F7]"
+                    />
+                  )}
+                  <span>{item.label}</span>
+                  {"count" in item && (
+                    <span
+                      className={`font-mono text-[10px] tabular-nums ${
+                        active ? "text-[#52525B]" : "text-[#6B7280]"
+                      }`}
+                    >
+                      {item.count}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
           </nav>
 
           <button
             type="button"
             onClick={onOpenSettings}
             aria-label="Engine settings"
-            title="Engine settings"
-            className="pressable ml-1.5 flex h-8 w-8 items-center justify-center rounded-lg border border-[#E7E5E0] bg-white text-[#5C5A54] hover:border-[#D4D1C9] hover:text-[#111111]"
+            title="Engine"
+            className="pressable flex h-8 w-8 items-center justify-center rounded-lg border border-white/[0.09] bg-white/[0.03] text-[#9CA3AF] hover:border-white/25 hover:text-white"
           >
             <SlidersHorizontal size={15} weight="bold" />
           </button>

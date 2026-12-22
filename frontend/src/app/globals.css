@@ -1,15 +1,22 @@
 @import "tailwindcss";
 
+@property --beam-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+
 :root {
-  --bg-canvas: #fbfbf9;
-  --bg-surface: #ffffff;
-  --bg-subtle: #f4f3ef;
-  --border-hairline: #e7e5e0;
-  --border-strong: #d4d1c9;
-  --ink-primary: #111111;
-  --ink-secondary: #5c5a54;
-  --ink-muted: #8a877f;
+  --bg-portal: #07080b;
+  --bg-panel: rgba(14, 16, 22, 0.82);
+  --bg-panel-solid: #0e1016;
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-active: rgba(255, 255, 255, 0.22);
+  --ink-primary: #f5f5f7;
+  --ink-secondary: #9ca3af;
+  --ink-muted: #6b7280;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
 }
 
 @theme inline {
@@ -23,21 +30,22 @@
 
 html {
   font-family: var(--font-geist), -apple-system, BlinkMacSystemFont, sans-serif;
+  color-scheme: dark;
 }
 
 ::selection {
-  background-color: #111111;
-  color: #fbfbf9;
+  background-color: #f5f5f7;
+  color: #07080b;
 }
 
 input,
 textarea,
 select {
-  caret-color: #111111;
+  caret-color: #f5f5f7;
 }
 
 :focus-visible {
-  outline: 2px solid #111111;
+  outline: 2px solid rgba(255, 255, 255, 0.55);
   outline-offset: 2px;
 }
 
@@ -46,19 +54,110 @@ select {
 }
 
 .pressable {
-  transition: transform 160ms var(--ease-out), background-color 160ms ease, border-color 160ms ease, color 160ms ease;
+  transition: transform 150ms var(--ease-out), background-color 160ms ease, border-color 160ms ease, color 160ms ease, opacity 160ms ease;
 }
 
 .pressable:active:not(:disabled) {
   transform: scale(0.97);
 }
 
+/* Rotating Conic Portal Beam on Active Scan */
+@keyframes beamSpin {
+  to {
+    --beam-angle: 360deg;
+  }
+}
+
+.portal-beam {
+  position: relative;
+  border-radius: 18px;
+  padding: 1px;
+  background: conic-gradient(
+    from var(--beam-angle),
+    rgba(255, 255, 255, 0.08) 0deg,
+    rgba(255, 255, 255, 0.08) 250deg,
+    rgba(56, 189, 248, 0.9) 310deg,
+    rgba(244, 63, 94, 0.85) 340deg,
+    rgba(16, 185, 129, 0.9) 355deg,
+    rgba(255, 255, 255, 0.08) 360deg
+  );
+  animation: beamSpin 2.4s linear infinite;
+}
+
+.portal-beam-idle {
+  position: relative;
+  border-radius: 18px;
+  padding: 1px;
+  background: conic-gradient(
+    from var(--beam-angle),
+    rgba(255, 255, 255, 0.07) 0deg,
+    rgba(255, 255, 255, 0.07) 295deg,
+    rgba(255, 255, 255, 0.24) 330deg,
+    rgba(255, 255, 255, 0.07) 360deg
+  );
+  animation: beamSpin 11s linear infinite;
+}
+
+/* Optical Laser Scanline Sweep */
+@keyframes laserSweep {
+  0% {
+    transform: translateY(-100%);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.95;
+  }
+  88% {
+    opacity: 0.95;
+  }
+  100% {
+    transform: translateY(340%);
+    opacity: 0;
+  }
+}
+
+.laser-sweep {
+  animation: laserSweep 1.75s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+/* Animated SVG Signal Flow */
+@keyframes signalDash {
+  to {
+    stroke-dashoffset: -28;
+  }
+}
+
+.signal-flow {
+  stroke-dasharray: 5 9;
+  animation: signalDash 1.15s linear infinite;
+}
+
+/* Subtle dark scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.28);
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .portal-beam,
+  .portal-beam-idle,
+  .laser-sweep,
+  .signal-flow {
+    animation: none !important;
+  }
   *,
   *::before,
   *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
 }
