@@ -130,7 +130,13 @@ export function MediaForensicsPanel({ media }: MediaForensicsPanelProps) {
             </span>
           )}
           {media.vit_ai_score != null && (
-            <span className="rounded border border-[#A855F7]/35 bg-[#A855F7]/15 px-2 py-0.5 text-[#D8B4FE]">
+            <span
+              className={`rounded border px-2 py-0.5 ${
+                media.vit_ai_score >= 0.55
+                  ? "border-[#A855F7]/35 bg-[#A855F7]/15 text-[#D8B4FE]"
+                  : "border-[#10B981]/35 bg-[#10B981]/15 text-[#6EE7B7]"
+              }`}
+            >
               AI {Math.round(media.vit_ai_score * 100)}%
             </span>
           )}

@@ -14,6 +14,18 @@ export function VerdictBanner({ result }: VerdictBannerProps) {
   const [copiedHash, setCopiedHash] = useState(false);
   const counterRef = useRef<HTMLSpanElement>(null);
   const meta = VERDICT_META[result.overall_verdict];
+  const isMediaPrimary =
+    (result.input_type === "image" || result.input_type === "audio") &&
+    result.claims.length === 0;
+  const displayLabel = isMediaPrimary
+    ? result.overall_verdict === "SYNTHETIC"
+      ? "AI-Generated"
+      : result.overall_verdict === "VERIFIED"
+        ? "Not AI · Authentic"
+        : result.overall_verdict === "MANGLED"
+          ? "Manipulated"
+          : meta.label
+    : meta.label;
 
   // Smooth rolling tabular confidence counter directly on DOM node (zero React re-renders)
   useEffect(() => {
@@ -73,7 +85,7 @@ export function VerdictBanner({ result }: VerdictBannerProps) {
             <span
               className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold uppercase tracking-[0.06em] ${meta.badgeClass}`}
             >
-              {meta.label}
+              {displayLabel}
             </span>
             <span
               ref={counterRef}

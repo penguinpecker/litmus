@@ -31,6 +31,10 @@ export async function sha256Hex(data: Uint8Array | string): Promise<string> {
   return bytesToHex(hash);
 }
 
+function utf8ToBase64(str: string): string {
+  return bytesToBase64(new TextEncoder().encode(str));
+}
+
 function bytesToBase64(bytes: Uint8Array): string {
   let bin = "";
   const chunk = 0x8000;
@@ -158,7 +162,7 @@ function buildEntropyHeatmapSvg(bytes: Uint8Array): {
     <rect width="100%" height="100%" fill="#0f172a"/>
     ${rects.join("")}
     <rect x="8" y="${h - 26}" width="295" height="18" rx="4" fill="rgba(15,23,42,0.82)"/>
-    <text x="16" y="${h - 13}" fill="#f8fafc" font-family="monospace" font-size="10">ELA / Entropy Residual Map · Peak ${peakDev.toFixed(1)} / Mean ${meanDev.toFixed(1)}</text>
+    <text x="16" y="${h - 13}" fill="#f8fafc" font-family="monospace" font-size="10">ELA / Entropy Residual Map - Peak ${peakDev.toFixed(1)} / Mean ${meanDev.toFixed(1)}</text>
   </svg>`;
 
   const fftProxy = Number(Math.min(0.95, Math.max(0.05, avg / 128)).toFixed(4));
@@ -166,15 +170,139 @@ function buildEntropyHeatmapSvg(bytes: Uint8Array): {
     meanDiff: Number(meanDev.toFixed(2)),
     peakDiff: Number(peakDev.toFixed(2)),
     fftProxy,
-    heatmapUrl: `data:image/svg+xml;base64,${btoa(svg)}`,
+    heatmapUrl: `data:image/svg+xml;base64,${utf8ToBase64(svg)}`,
   };
+}
+
+async function runVisionForensicsCascade(
+  ai: Ai,
+  dataUri: string,
+  userQuestion?: string
+): Promise<{
+  verdict: "AI_GENERATED" | "MANIPULATED" | "AUTHENTIC" | null;
+  aiProbability: number | null;
+  summary: string | null;
+  model: string | null;
+}> {
+  const sysPrompt =
+    "You are an expert digital-media forensics analyst specializing in detecting AI-generated images (Midjourney, DALL-E, Flux, Stable Diffusion, Imagen/Nano Banana, Grok) vs genuine camera photographs, real software/game screenshots, and 3D/WebGL renders. " +
+    "You MUST take a clear, decisive position — do NOT sit on the fence at 0.50. " +
+    "Classify the image into exactly one verdict:\n" +
+    "- AI_GENERATED: image shows generative AI tells (synthetic hyper-smooth lighting/skin/textures, diffusion painting/illustration look, inconsistent geometry/hands/text/reflections, stylized AI portrait/scene aesthetic).\n" +
+    "- MANIPULATED: real photo or screenshot that has been doctored, spliced, or overlaid with fake text/elements.\n" +
+    "- AUTHENTIC: genuine camera photo, real software/UI screenshot, real 3D game/engine render, or ordinary human-made graphic with no generative AI artifacts.\n" +
+    'Return ONLY valid JSON: {"verdict":"AI_GENERATED|MANIPULATED|AUTHENTIC","ai_probability":0.00-1.00,"summary":"1-2 crisp, direct sentences stating clearly whether it is AI-generated or authentic and the exact visual cues you see."}';
+
+  const userPrompt = userQuestion
+    ? `User asked: "${userQuestion.slice(0, 140)}". Inspect this image carefully and return ONLY the JSON verdict.`
+    : "Inspect this image carefully and determine whether it is AI-generated, manipulated, or authentic. Return ONLY the JSON verdict.";
+
+  const extractJson = (raw: string): Record<string, unknown> | null => {
+    const clean = raw.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+    try {
+      const p = JSON.parse(clean);
+      return typeof p === "object" && p !== null ? (p as Record<string, unknown>) : null;
+    } catch {
+      const s = clean.indexOf("{");
+      const e = clean.lastIndexOf("}");
+      if (s !== -1 && e > s) {
+        try {
+          return JSON.parse(clean.slice(s, e + 1)) as Record<string, unknown>;
+        } catch {
+          return null;
+        }
+      }
+      return null;
+    }
+  };
+
+  const models = [
+    "@cf/meta/llama-4-scout-17b-16e-instruct",
+    "@cf/google/gemma-3-12b-it",
+    "@cf/meta/llama-3.2-11b-vision-instruct",
+  ];
+
+  for (const model of models) {
+    try {
+      const payload = {
+        messages: [
+          { role: "system", content: sysPrompt },
+          {
+            role: "user",
+            content: [
+              { type: "text", text: userPrompt },
+              { type: "image_url", image_url: { url: dataUri } },
+            ],
+          },
+        ],
+        temperature: 0.1,
+        max_tokens: 260,
+      };
+
+      let res: unknown;
+      try {
+        res = await ai.run(model as keyof AiModels, payload as Record<string, unknown>);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        // Handle one-time Meta license agreement for llama-3.2-11b-vision-instruct
+        if (msg.toLowerCase().includes("agree") || msg.toLowerCase().includes("license")) {
+          await ai.run(model as keyof AiModels, { prompt: "agree" } as Record<string, unknown>);
+          res = await ai.run(model as keyof AiModels, payload as Record<string, unknown>);
+        } else {
+          throw err;
+        }
+      }
+
+      const rObj = res as {
+        response?: string | Record<string, unknown>;
+        choices?: Array<{ message?: { content?: string } }>;
+        description?: string;
+      };
+      const rawText =
+        typeof rObj?.response === "string"
+          ? rObj.response
+          : rObj?.choices?.[0]?.message?.content ||
+            rObj?.description ||
+            (rObj?.response ? JSON.stringify(rObj.response) : "");
+
+      const parsed = extractJson(rawText);
+      if (parsed && typeof parsed.verdict === "string") {
+        const vUp = parsed.verdict.toUpperCase().trim();
+        const verdict =
+          vUp === "AI_GENERATED" || vUp === "SYNTHETIC"
+            ? "AI_GENERATED"
+            : vUp === "MANIPULATED" || vUp === "EDITED"
+              ? "MANIPULATED"
+              : vUp === "AUTHENTIC" || vUp === "REAL"
+                ? "AUTHENTIC"
+                : null;
+        if (verdict) {
+          let prob = Number(parsed.ai_probability);
+          if (Number.isNaN(prob)) {
+            prob = verdict === "AI_GENERATED" ? 0.86 : verdict === "MANIPULATED" ? 0.78 : 0.14;
+          }
+          prob = Number(Math.min(0.98, Math.max(0.02, prob)).toFixed(2));
+          // Keep probability directionally consistent with the verdict (no mixed signals!)
+          if (verdict === "AI_GENERATED" && prob < 0.65) prob = 0.82;
+          if (verdict === "AUTHENTIC" && prob > 0.35) prob = 0.16;
+          const summary = typeof parsed.summary === "string" ? parsed.summary.trim().slice(0, 360) : null;
+          return { verdict, aiProbability: prob, summary, model };
+        }
+      }
+    } catch {
+      // Try next vision model in cascade
+    }
+  }
+
+  return { verdict: null, aiProbability: null, summary: null, model: null };
 }
 
 export async function analyzeImageEdge(
   bytes: Uint8Array,
   filename: string,
   mime: string,
-  ai?: Ai
+  ai?: Ai,
+  userQuestion?: string
 ) {
   const sha256 = await sha256Hex(bytes);
   const { format, width, height } = detectImageDimensions(bytes);
@@ -225,44 +353,49 @@ export async function analyzeImageEdge(
     signals.push(`Compression residual profile is relatively uniform (mean=${meanDiff}, peak=${peakDiff}).`);
   }
 
-  // Optional open-source Vision inspection via Cloudflare Workers AI
+  const safeMime = mime.startsWith("image/") ? mime : format === "PNG" ? "image/png" : format === "WEBP" ? "image/webp" : "image/jpeg";
+  const base64DataUri =
+    bytes.length <= 4_500_000 && (format === "PNG" || format === "JPEG" || format === "WEBP")
+      ? `data:${safeMime};base64,${bytesToBase64(bytes)}`
+      : null;
+
+  // Multimodal Vision Forensics via Cloudflare Workers AI (Llama 4 Scout -> Gemma 3 12B -> Llama 3.2 Vision)
   let vitScore: number | null = null;
   let vitModel: string | null = null;
-  if (ai && bytes.length < 3_500_000 && (format === "PNG" || format === "JPEG")) {
-    try {
-      const visionRes = (await ai.run("@cf/llava-hf/llava-1.5-7b-hf" as keyof AiModels, {
-        image: Array.from(bytes),
-        prompt:
-          "Inspect this image as a digital forensics analyst. In 2 concise sentences, note any signs of AI generation, forged news screenshot overlays, or text splicing, and end with SYNTHETIC_SCORE:0.00 to 1.00.",
-        max_tokens: 140,
-      } as Record<string, unknown>)) as { description?: string; response?: string };
-      const desc = visionRes?.description || visionRes?.response || "";
-      if (desc) {
-        vitModel = "@cf/llava-hf/llava-1.5-7b-hf (Cloudflare Workers AI)";
-        const m = desc.match(/SYNTHETIC_SCORE[:\s]*([01](?:\.\d+)?)/i);
-        if (m) {
-          vitScore = Math.min(1, Math.max(0, Number(m[1])));
-        }
-        signals.push(`Open-source Vision Forensics (LLaVA): ${desc.replace(/SYNTHETIC_SCORE[:\s]*[0-9.]+/i, "").trim().slice(0, 220)}`);
-      }
-    } catch {
-      // Vision model optional if image format unsupported
+  let visionVerdict: "AI_GENERATED" | "MANIPULATED" | "AUTHENTIC" | null = null;
+  let visionSummary: string | null = null;
+
+  if (ai && base64DataUri && aiTags.length === 0) {
+    const vRes = await runVisionForensicsCascade(ai, base64DataUri, userQuestion);
+    visionVerdict = vRes.verdict;
+    vitScore = vRes.aiProbability;
+    visionSummary = vRes.summary;
+    vitModel = vRes.model ? `${vRes.model} (Cloudflare Workers AI)` : null;
+    if (visionSummary) {
+      signals.unshift(`Vision Forensics (${vRes.model?.split("/").pop()}): ${visionSummary}`);
     }
   }
 
   let likelihood: "low" | "moderate" | "elevated" | "confirmed_metadata" = "low";
   if (aiTags.length > 0) {
     likelihood = "confirmed_metadata";
+    visionVerdict = "AI_GENERATED";
+    vitScore = 0.98;
     signals.unshift(`Direct AI generator / provenance tags found in file stream: ${aiTags.slice(0, 5).join(", ")}`);
-  } else if ((contrastRatio > 2.4 && peakDiff > 10) || (vitScore !== null && vitScore >= 0.7)) {
+  } else if (visionVerdict === "AI_GENERATED" || visionVerdict === "MANIPULATED") {
+    likelihood = "elevated";
+  } else if (visionVerdict === "AUTHENTIC") {
+    likelihood = "low";
+  } else if (contrastRatio > 2.8 && peakDiff > 15) {
     likelihood = "elevated";
   } else if (!hasCamera) {
     likelihood = "moderate";
   }
 
-  const safeMime = mime.startsWith("image/") ? mime : format === "PNG" ? "image/png" : "image/jpeg";
   const previewUrl =
-    bytes.length <= 1_800_000 ? `data:${safeMime};base64,${bytesToBase64(bytes)}` : null;
+    bytes.length <= 1_800_000
+      ? base64DataUri || `data:${safeMime};base64,${bytesToBase64(bytes)}`
+      : null;
 
   return {
     media_type: "image" as const,
@@ -281,6 +414,8 @@ export async function analyzeImageEdge(
     fft_high_freq_ratio: fftProxy,
     vit_ai_score: vitScore,
     vit_model: vitModel,
+    vision_verdict: visionVerdict,
+    vision_summary: visionSummary,
     spectrogram_data_url: null,
     synthetic_likelihood: likelihood,
     forensic_signals: signals,
@@ -367,7 +502,7 @@ export async function analyzeAudioEdge(bytes: Uint8Array, filename: string) {
       ${bars}
       <text x="14" y="190" fill="#cbd5e1" font-family="monospace" font-size="10">Acoustic Energy &amp; High-Freq Spectral Envelope · ${specs}</text>
     </svg>`;
-    spectrogramUrl = `data:image/svg+xml;base64,${btoa(svg)}`;
+    spectrogramUrl = `data:image/svg+xml;base64,${utf8ToBase64(svg)}`;
   } else {
     signals.push("Container header scanned; upload uncompressed WAV for full acoustic envelope & silence-floor forensics.");
   }
@@ -399,6 +534,8 @@ export async function analyzeAudioEdge(bytes: Uint8Array, filename: string) {
     fft_high_freq_ratio: highFreqRatio,
     vit_ai_score: null,
     vit_model: null,
+    vision_verdict: null as "AI_GENERATED" | "MANIPULATED" | "AUTHENTIC" | null,
+    vision_summary: null as string | null,
     spectrogram_data_url: spectrogramUrl,
     synthetic_likelihood: likelihood,
     forensic_signals: signals,

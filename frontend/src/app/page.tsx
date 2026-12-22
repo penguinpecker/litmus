@@ -71,6 +71,9 @@ export default function HomePage() {
   }, [refreshLedger]);
 
   const chooseDefaultTab = (res: InvestigationResult): ResultTab => {
+    if ((res.input_type === "image" || res.input_type === "audio") && res.media_forensics) {
+      return "media";
+    }
     if (res.claims.length > 0) return "claims";
     if (res.media_forensics) return "media";
     if (res.domain_forensics) return "domain";
@@ -236,9 +239,9 @@ export default function HomePage() {
                       <div className="flex items-center gap-1 border-b border-white/[0.08] pb-2.5">
                         {(
                           [
-                            { id: "claims", label: "Claims", show: true },
-                            { id: "graph", label: "Graph", show: true },
                             { id: "media", label: "Media", show: Boolean(result.media_forensics) },
+                            { id: "claims", label: "Claims", show: result.claims.length > 0 },
+                            { id: "graph", label: "Graph", show: true },
                             { id: "domain", label: "Source", show: Boolean(result.domain_forensics) },
                             { id: "counterproof", label: "Share", show: true },
                           ] as Array<{ id: ResultTab; label: string; show: boolean }>

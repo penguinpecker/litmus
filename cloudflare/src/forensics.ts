@@ -1180,6 +1180,21 @@ async function callReasoningLLM(
   return { json: null, providerUsed: "deterministic+open-apis" };
 }
 
+function isUserQuestionOrInstruction(text: string): boolean {
+  const clean = text.trim();
+  if (!clean) return false;
+  if (clean.length <= 120 && clean.endsWith("?")) return true;
+  if (
+    clean.length <= 120 &&
+    /^(?:is this|was this|could this|are these|check|verify|test|scan|analyze|detect|tell me if|ai or real|real or fake|real or ai|fake or real|is it ai)/i.test(
+      clean
+    )
+  ) {
+    return true;
+  }
+  return false;
+}
+
 export async function runEdgeInvestigation(params: {
   text?: string;
   url?: string;
@@ -1195,7 +1210,12 @@ export async function runEdgeInvestigation(params: {
   const id = `lt-${crypto.randomUUID().replace(/-/g, "").slice(0, 10)}`;
   const created_at = new Date().toISOString();
   const trace: AgentTraceStep[] = [];
-  let workingText = (params.text || "").trim();
+  const rawInputText = (params.text || "").trim();
+  const hasUploadedMedia = Boolean(params.imageBytes || params.audioBytes);
+  const mediaUserQuestion =
+    hasUploadedMedia && isUserQuestionOrInstruction(rawInputText) ? rawInputText : undefined;
+  // Never treat a user's question ("is this ai generated?") as a factual claim to fact-check against PubMed/Wikipedia
+  let workingText = mediaUserQuestion ? "" : rawInputText;
   let domainForensics: Awaited<ReturnType<typeof inspectUrlAndScrape>>["domainForensics"] | null = null;
   let mediaForensics: Awaited<ReturnType<typeof analyzeImageEdge>> | null = null;
   let attachedMediaFromSocial = false;
@@ -1258,15 +1278,21 @@ export async function runEdgeInvestigation(params: {
     pTasks.push(
       (async () => {
         const t0 = Date.now();
-        await emit({ type: "agent_start", agent: "Media Forensics Agent", detail: `Running C2PA/EXIF, Entropy Heatmap & Open-Source Vision on ${params.filename || "image"}` });
-        mediaForensics = await analyzeImageEdge(params.imageBytes!, params.filename || "image.png", params.mime || "image/png", params.ai);
+        await emit({ type: "agent_start", agent: "Media Forensics Agent", detail: `Running C2PA/EXIF, Entropy Heatmap & Multimodal Vision Forensics on ${params.filename || "image"}` });
+        mediaForensics = await analyzeImageEdge(
+          params.imageBytes!,
+          params.filename || "image.png",
+          params.mime || "image/png",
+          params.ai,
+          mediaUserQuestion
+        );
         const step: AgentTraceStep = {
           agent: "Media Forensics Agent",
           role: "Image Tamper & AI Provenance",
           status: mediaForensics.synthetic_likelihood === "confirmed_metadata" || mediaForensics.synthetic_likelihood === "elevated" ? "warning" : "completed",
           duration_ms: Date.now() - t0,
-          summary: `Scanned ${mediaForensics.filename}: peak=${mediaForensics.ela_peak_diff}, synthetic=${mediaForensics.synthetic_likelihood}.`,
-          tools_used: ["C2PA/EXIF/PNG Scanner", "ELA/Entropy Heatmap", "Workers AI LLaVA Vision"],
+          summary: `Scanned ${mediaForensics.filename}: vision=${mediaForensics.vision_verdict || "heuristic"}, AI=${mediaForensics.vit_ai_score != null ? `${Math.round(mediaForensics.vit_ai_score * 100)}%` : "n/a"}, ELA peak=${mediaForensics.ela_peak_diff}.`,
+          tools_used: ["C2PA/EXIF/PNG Scanner", "ELA/Entropy Heatmap", mediaForensics.vit_model || "Workers AI Vision"],
         };
         trace.push(step);
         await emit({ type: "agent_done", step });
@@ -1517,9 +1543,53 @@ export async function runEdgeInvestigation(params: {
     skepticNote = "Target URL returned no readable text (blocked by login wall, bot gate, or private post). Paste text directly or attach a screenshot.";
   } else if (mediaForensics && mediaForensics.synthetic_likelihood === "confirmed_metadata") {
     overallVerdict = "SYNTHETIC";
-    confidence = 0.94;
-    summary = `Forensic metadata/C2PA inspection confirmed AI-generated or synthetic media provenance (${mediaForensics.ai_generator_tags.slice(0, 3).join(", ")}).`;
-    skepticNote = "Skeptic Agent: Confirmed generator/C2PA markers directly from raw binary bytes.";
+    confidence = 0.96;
+    summary = `Confirmed AI-generated — embedded file metadata/C2PA explicitly identifies ${mediaForensics.ai_generator_tags.slice(0, 3).join(", ")}.`;
+    skepticNote = "Confirmed directly from raw file provenance bytes (C2PA / generator metadata).";
+  } else if (hasUploadedMedia && mediaForensics && claims.length === 0) {
+    // Decisive media-first verdict: never fall back to text/literature boilerplate or mixed signals
+    if (mediaForensics.media_type === "image") {
+      if (mediaForensics.vision_verdict === "AI_GENERATED") {
+        overallVerdict = "SYNTHETIC";
+        confidence = Number(Math.max(0.72, Math.min(0.97, mediaForensics.vit_ai_score ?? 0.85)).toFixed(2));
+        summary = `Likely AI-generated — ${mediaForensics.vision_summary || "Visual inspection detected generative AI artifacts and synthetic rendering patterns."}`;
+        skepticNote = `Multimodal vision forensics (${mediaForensics.vit_model || "Workers AI"}) classified this image as AI-generated with ${Math.round(confidence * 100)}% confidence.`;
+      } else if (mediaForensics.vision_verdict === "MANIPULATED") {
+        overallVerdict = "MANGLED";
+        confidence = Number(Math.max(0.72, Math.min(0.93, mediaForensics.vit_ai_score ?? 0.8)).toFixed(2));
+        summary = `Likely edited or manipulated — ${mediaForensics.vision_summary || "Visual and compression residual checks detected spliced or overlaid elements."}`;
+        skepticNote = `Multimodal vision forensics + ELA heatmap (${mediaForensics.ela_peak_diff ?? "n/a"} peak) indicate post-capture manipulation rather than pure camera capture.`;
+      } else if (mediaForensics.vision_verdict === "AUTHENTIC") {
+        overallVerdict = "VERIFIED";
+        const authConf = mediaForensics.vit_ai_score != null ? 1 - mediaForensics.vit_ai_score : 0.84;
+        confidence = Number(Math.max(0.72, Math.min(0.96, authConf)).toFixed(2));
+        summary = `Likely NOT AI-generated — ${mediaForensics.vision_summary || "Visual inspection and compression profile are consistent with authentic non-AI media."}`;
+        skepticNote = `Multimodal vision forensics (${mediaForensics.vit_model || "Workers AI"}) found no generative AI artifacts (AI probability ${Math.round((mediaForensics.vit_ai_score ?? 0.14) * 100)}%).`;
+      } else if (mediaForensics.synthetic_likelihood === "elevated") {
+        overallVerdict = "SYNTHETIC";
+        confidence = 0.76;
+        summary = `Likely AI-generated or tampered — localized compression/entropy anomalies (peak ${mediaForensics.ela_peak_diff} vs mean ${mediaForensics.ela_mean_diff}) with missing camera provenance.`;
+        skepticNote = "Flagged via binary entropy/ELA residual analysis; check bright regions on the ELA heatmap.";
+      } else {
+        overallVerdict = "VERIFIED";
+        confidence = 0.74;
+        summary = `Likely NOT AI-generated — uniform compression profile (mean ${mediaForensics.ela_mean_diff}, peak ${mediaForensics.ela_peak_diff}) with no AI generator or C2PA synthetic tags.`;
+        skepticNote = "No synthetic metadata or tampering anomalies detected across file bytes and compression blocks.";
+      }
+    } else {
+      // Audio upload decisive call
+      if (mediaForensics.synthetic_likelihood === "elevated") {
+        overallVerdict = "SYNTHETIC";
+        confidence = 0.81;
+        summary = "Likely AI-generated voice/audio — abnormally sterile digital silence floor lacking natural microphone room tone.";
+        skepticNote = "Acoustic envelope audit detected synthetic-style zero-floor silence between speech segments.";
+      } else {
+        overallVerdict = "VERIFIED";
+        confidence = 0.78;
+        summary = "Likely authentic audio — natural ambient background floor detected with no synthetic TTS generator signatures.";
+        skepticNote = "Acoustic profile and container metadata show no synthetic voice-clone markers.";
+      }
+    }
   } else if (verdicts.includes("REFUTED") || hasFakeOrRetracted) {
     const refN = verdicts.filter((v) => v === "REFUTED").length;
     overallVerdict = "REFUTED";
@@ -1528,9 +1598,11 @@ export async function runEdgeInvestigation(params: {
     skepticNote = "Adversarial Skeptic verified hard contradictions and/or non-existent/retracted bibliographic proofs.";
   } else if (mediaForensics && mediaForensics.synthetic_likelihood === "elevated" && (!attachedMediaFromSocial || claims.length === 0)) {
     overallVerdict = "SYNTHETIC";
-    confidence = 0.78;
-    summary = "Media forensics surfaced elevated tampering or synthetic-generation cues (entropy anomaly, sterile audio floor, or Vision forensics).";
-    skepticNote = "Adversarial Skeptic noted that social platforms strip EXIF; treat compression anomalies as high-priority investigative leads.";
+    confidence = Number(Math.max(0.74, mediaForensics.vit_ai_score ?? 0.8).toFixed(2));
+    summary = mediaForensics.vision_summary
+      ? `Likely AI-generated — ${mediaForensics.vision_summary}`
+      : "Image forensics surfaced elevated AI-generation or splicing cues.";
+    skepticNote = "Flagged by multimodal vision and pixel-residual forensics.";
   } else if (verdicts.includes("MANGLED") || (domainForensics && domainForensics.risk_level === "high")) {
     const mN = verdicts.filter((v) => v === "MANGLED").length;
     overallVerdict = "MANGLED";
@@ -1543,11 +1615,12 @@ export async function runEdgeInvestigation(params: {
     summary = `All ${claims.length} atomic claim(s) corroborated by authoritative primary sources with passing numeric checks and zero retraction alerts.`;
     skepticNote = "Adversarial Skeptic probed for missing caveats, retracted studies, and numeric drift — none found across retrieved sources.";
   } else if (verdicts.includes("VERIFIED")) {
-    const vN = verdicts.filter((v) => v === "VERIFIED").length;
-    overallVerdict = "MANGLED";
-    confidence = 0.68;
-    summary = `Mixed credibility: ${vN} of ${claims.length} claim(s) corroborated, while remaining assertions lack primary evidence.`;
-    skepticNote = "Adversarial Skeptic flagged mixed-provenance risk where authentic facts blend with unsupported claims.";
+    const verifiedClaims = claims.filter((c) => c.verdict === "VERIFIED");
+    const vN = verifiedClaims.length;
+    overallVerdict = "VERIFIED";
+    confidence = Number((verifiedClaims.reduce((a, c) => a + c.confidence, 0) / vN).toFixed(2));
+    summary = `Corroborated by authoritative sources (${vN} of ${claims.length} claim(s) directly confirmed; remaining secondary detail(s) not verbatim in headline excerpts).`;
+    skepticNote = "No contradictions or distortions found; secondary details not printed in RSS headlines remain marked unverified.";
   }
 
   const inputPreview =

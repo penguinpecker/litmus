@@ -95,7 +95,8 @@ export default {
           opensource_models: [
             "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
             "@cf/baai/bge-base-en-v1.5",
-            "@cf/llava-hf/llava-1.5-7b-hf",
+            "@cf/meta/llama-4-scout-17b-16e-instruct",
+            "@cf/google/gemma-3-12b-it",
           ],
           engines: [
             "text-integrity-and-doi-audit",
